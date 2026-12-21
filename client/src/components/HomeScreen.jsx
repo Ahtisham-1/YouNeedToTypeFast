@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import KeyboardBackdrop from './KeyboardBackdrop.jsx';
 
 const SCRAMBLE_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/+-_#';
 const HEADLINE_LINES = ['You need to be', 'faster than this,', 'amigo.'];
@@ -79,10 +80,9 @@ export default function HomeScreen({ playerId, connected, onOpenInvite, showLoad
   const [cursorActive, setCursorActive] = useState(false);
 
   const stageRef = useRef(null);
-  const bgRef = useRef(null);
   const cursorRef = useRef(null);
-  const targetRef = useRef({ x: 0, y: 0, cx: -100, cy: -100 });
-  const currentRef = useRef({ x: 0, y: 0, cx: -100, cy: -100 });
+  const targetRef = useRef({ cx: -100, cy: -100 });
+  const currentRef = useRef({ cx: -100, cy: -100 });
 
   const scrambledLines = useScrambleLines(HEADLINE_LINES, scrambleActive);
 
@@ -137,7 +137,7 @@ export default function HomeScreen({ playerId, connected, onOpenInvite, showLoad
     };
   }, [showLoader, onLoaderDone]);
 
-  // Smooth mouse parallax on the mechanical keyboard + trailing cursor pill
+  // Smooth trailing cursor pill inside hero stage
   useEffect(() => {
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
     let rafId = 0;
@@ -145,14 +145,9 @@ export default function HomeScreen({ playerId, connected, onOpenInvite, showLoad
     const animate = () => {
       const t = targetRef.current;
       const c = currentRef.current;
-      c.x += (t.x - c.x) * 0.08;
-      c.y += (t.y - c.y) * 0.08;
       c.cx += (t.cx - c.cx) * 0.16;
       c.cy += (t.cy - c.cy) * 0.16;
 
-      if (bgRef.current) {
-        bgRef.current.style.transform = `perspective(1200px) translate3d(${(c.x * -18).toFixed(2)}px, ${(c.y * -12).toFixed(2)}px, 0) rotateX(${(c.y * 3.5).toFixed(2)}deg) rotateY(${(c.x * -4.5).toFixed(2)}deg) scale(1.09)`;
-      }
       if (cursorRef.current) {
         cursorRef.current.style.transform = `translate3d(${c.cx.toFixed(1)}px, ${c.cy.toFixed(1)}px, 0) translate(-50%, -50%)`;
       }
@@ -166,10 +161,6 @@ export default function HomeScreen({ playerId, connected, onOpenInvite, showLoad
   function handlePointerMove(e) {
     const rect = stageRef.current?.getBoundingClientRect();
     if (!rect) return;
-    const nx = (e.clientX - rect.left) / rect.width - 0.5;
-    const ny = (e.clientY - rect.top) / rect.height - 0.5;
-    targetRef.current.x = nx * 2;
-    targetRef.current.y = ny * 2;
     targetRef.current.cx = e.clientX - rect.left;
     targetRef.current.cy = e.clientY - rect.top;
 
@@ -206,13 +197,7 @@ export default function HomeScreen({ playerId, connected, onOpenInvite, showLoad
         onPointerLeave={() => setCursorActive(false)}
         onClick={handleStageClick}
       >
-        <div className="hero-media" aria-hidden="true">
-          <div ref={bgRef} className="hero-media__motion">
-            <img src="/keyboard-hero.jpg" alt="" className="hero-media__img" />
-          </div>
-          <div className="hero-media__tint" />
-          <div className="hero-media__vignette" />
-        </div>
+        <KeyboardBackdrop variant="hero" />
 
         <header className="hero-nav">
           <button

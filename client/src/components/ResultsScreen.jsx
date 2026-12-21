@@ -1,3 +1,5 @@
+import KeyboardBackdrop from './KeyboardBackdrop.jsx';
+
 export default function ResultsScreen({ result, playerId, opponentId, retryReadyIds, onRetry, onExit }) {
   const selfStats = result.players[playerId] || { wpm: 0, wordsTyped: 0, accuracy: 100, errors: 0 };
   const oppStats = result.players[opponentId] || { wpm: 0, wordsTyped: 0, accuracy: 100, errors: 0 };
@@ -20,11 +22,7 @@ export default function ResultsScreen({ result, playerId, opponentId, retryReady
   return (
     <div className="hero-frame">
       <section className="hero-stage race-stage">
-        <div className="hero-media" aria-hidden="true">
-          <img src="/keyboard-hero.jpg" alt="" className="hero-media__img hero-media__img--dim" />
-          <div className="hero-media__tint hero-media__tint--arena" />
-          <div className="hero-media__vignette" />
-        </div>
+        <KeyboardBackdrop variant="arena" />
 
         <header className="hero-nav">
           <div className="hero-brand" aria-label="TypeDuel">

@@ -1,30 +1,78 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { normalizeTypedInput, scoreTyping } from '../../../shared/scoring.js';
+import KeyboardBackdrop from './KeyboardBackdrop.jsx';
 
 const THROTTLE_MS = 120;
 
+const WordItem = memo(function WordItem({ word, typed, isActive, isPast, registerRef }) {
+  const isWrongWord = isPast && typed !== word;
+  const extras = typed && typed.length > word.length ? typed.slice(word.length) : '';
+
+  return (
+    <span
+      ref={registerRef}
+      className={`word ${isWrongWord ? 'word--wrong' : ''}`}
+      data-active={isActive ? '1' : undefined}
+    >
+      {word.split('').map((ch, cIdx) => {
+        let cls = 'ch-pending';
+        if (typed !== null && cIdx < typed.length) {
+          cls = typed[cIdx] === ch ? 'ch-ok' : 'ch-bad';
+        }
+        return (
+          <span key={cIdx} className={cls}>
+            {ch}
+          </span>
+        );
+      })}
+      {extras.length > 0 && <span className="ch-extra">{extras}</span>}
+    </span>
+  );
+});
+
 export default function RaceRoom({ match, clockOffset, opponentProgress, onSendProgress, onExit }) {
   const [typedText, setTypedText] = useState('');
-  const [nowMs, setNowMs] = useState(() => Date.now() + clockOffset);
+  const [clockState, setClockState] = useState(() => {
+    const now = Date.now() + clockOffset;
+    return {
+      isCountingDown: now < match.countdownEndsAt,
+      countdownNumber: Math.max(1, Math.ceil((match.countdownEndsAt - now) / 1000)),
+      remainingSec: Math.max(0, Math.ceil((match.matchEndsAt - now) / 1000)),
+      isRacing: now >= match.countdownEndsAt && now < match.matchEndsAt,
+      elapsedMs: Math.max(0, Math.min(now, match.matchEndsAt) - match.matchStartsAt),
+    };
+  });
   const [isFocused, setIsFocused] = useState(false);
+  const [isTyping, setIsTyping] = useState(false);
 
   const inputRef = useRef(null);
-  const activeWordRef = useRef(null);
+  const scrollRef = useRef(null);
+  const wordElsRef = useRef([]);
+  const wordHlRef = useRef(null);
+  const caretRef = useRef(null);
   const composingRef = useRef(false);
   const lastEmitAtRef = useRef(0);
   const pendingFlushRef = useRef(null);
   const latestTextRef = useRef('');
   const didFinalFlushRef = useRef(false);
-  const lastWordIdxRef = useRef(-1);
+  const lastLineTopRef = useRef(-1);
+  const typingIdleTimerRef = useRef(null);
+  const indicatorInitializedRef = useRef(false);
+  const wordRefCallbacksRef = useRef([]);
 
   const targetWords = useMemo(() => match.paragraph.split(' '), [match.paragraph]);
   const maxLen = match.paragraph.length + 32;
 
-  const isCountingDown = nowMs < match.countdownEndsAt;
-  const countdownNumber = Math.max(1, Math.ceil((match.countdownEndsAt - nowMs) / 1000));
-  const remainingSec = Math.max(0, Math.ceil((match.matchEndsAt - nowMs) / 1000));
-  const elapsedMs = Math.max(0, Math.min(nowMs, match.matchEndsAt) - match.matchStartsAt);
-  const isRacing = !isCountingDown && nowMs < match.matchEndsAt;
+  const getWordRef = useCallback((idx) => {
+    if (!wordRefCallbacksRef.current[idx]) {
+      wordRefCallbacksRef.current[idx] = (el) => {
+        wordElsRef.current[idx] = el;
+      };
+    }
+    return wordRefCallbacksRef.current[idx];
+  }, []);
+
+  const { isCountingDown, countdownNumber, remainingSec, isRacing, elapsedMs } = clockState;
 
   const selfStats = useMemo(
     () => scoreTyping(match.paragraph, typedText, elapsedMs),
@@ -61,14 +109,33 @@ export default function RaceRoom({ match, clockOffset, opponentProgress, onSendP
     [flushProgress],
   );
 
+  // Only re-render when the visible countdown/second or phase actually changes (not 10x/sec while typing)
   useEffect(() => {
-    const id = window.setInterval(() => setNowMs(Date.now() + clockOffset), 100);
+    const id = window.setInterval(() => {
+      const now = Date.now() + clockOffset;
+      const next = {
+        isCountingDown: now < match.countdownEndsAt,
+        countdownNumber: Math.max(1, Math.ceil((match.countdownEndsAt - now) / 1000)),
+        remainingSec: Math.max(0, Math.ceil((match.matchEndsAt - now) / 1000)),
+        isRacing: now >= match.countdownEndsAt && now < match.matchEndsAt,
+        elapsedMs: Math.max(0, Math.min(now, match.matchEndsAt) - match.matchStartsAt),
+      };
+      setClockState((prev) =>
+        prev.isCountingDown === next.isCountingDown &&
+        prev.countdownNumber === next.countdownNumber &&
+        prev.remainingSec === next.remainingSec &&
+        prev.isRacing === next.isRacing
+          ? prev
+          : next,
+      );
+    }, 80);
     return () => window.clearInterval(id);
-  }, [clockOffset]);
+  }, [clockOffset, match.countdownEndsAt, match.matchStartsAt, match.matchEndsAt]);
 
   useEffect(() => {
     return () => {
       if (pendingFlushRef.current !== null) window.clearTimeout(pendingFlushRef.current);
+      if (typingIdleTimerRef.current !== null) window.clearTimeout(typingIdleTimerRef.current);
     };
   }, []);
 
@@ -85,15 +152,91 @@ export default function RaceRoom({ match, clockOffset, opponentProgress, onSendP
     }
   }, [isCountingDown, remainingSec, flushProgress]);
 
-  const typedWords = typedText.length === 0 ? [''] : typedText.split(' ');
+  const typedWords = useMemo(
+    () => (typedText.length === 0 ? [''] : typedText.split(' ')),
+    [typedText],
+  );
   const activeWordIdx = Math.min(typedWords.length - 1, targetWords.length - 1);
 
-  useEffect(() => {
-    if (activeWordIdx !== lastWordIdxRef.current) {
-      lastWordIdxRef.current = activeWordIdx;
-      activeWordRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  const positionIndicators = useCallback(() => {
+    const wordEl = wordElsRef.current[activeWordIdx];
+    const scrollEl = scrollRef.current;
+    const hlEl = wordHlRef.current;
+    const caretEl = caretRef.current;
+    if (!wordEl || !scrollEl || !hlEl || !caretEl) return;
+
+    const hlX = wordEl.offsetLeft;
+    const hlY = wordEl.offsetTop;
+    const hlW = wordEl.offsetWidth;
+    const hlH = wordEl.offsetHeight;
+
+    // Measure cursor directly from existing letter spans (zero DOM node insertion/removal per keystroke!)
+    const activeTypedLen = (typedWords[activeWordIdx] ?? '').length;
+    const targetWordLen = targetWords[activeWordIdx].length;
+    const caretH = Math.round(hlH * 0.7);
+    const caretY = hlY + Math.round((hlH - caretH) / 2);
+
+    let caretX = hlX + 3;
+    const charSpans = wordEl.children;
+    if (activeTypedLen < targetWordLen && charSpans[activeTypedLen]) {
+      caretX = hlX + charSpans[activeTypedLen].offsetLeft;
+    } else if (charSpans.length > targetWordLen) {
+      // Extra characters span is the last child
+      const extraSpan = charSpans[targetWordLen];
+      const extraLen = activeTypedLen - targetWordLen;
+      const extraText = extraSpan.textContent || '';
+      const avgW = extraText.length > 0 ? extraSpan.offsetWidth / extraText.length : 0;
+      caretX = hlX + extraSpan.offsetLeft + avgW * Math.min(extraLen, extraText.length);
+    } else if (charSpans[targetWordLen - 1]) {
+      const lastChar = charSpans[targetWordLen - 1];
+      caretX = hlX + lastChar.offsetLeft + lastChar.offsetWidth;
     }
-  }, [activeWordIdx]);
+
+    // Snap first placement with zero transition so elements don't fly in from (0,0)
+    if (!indicatorInitializedRef.current) {
+      indicatorInitializedRef.current = true;
+      hlEl.style.transition = 'none';
+      caretEl.style.transition = 'none';
+      hlEl.style.transform = `translate3d(${hlX}px, ${hlY}px, 0)`;
+      hlEl.style.width = `${hlW}px`;
+      hlEl.style.height = `${hlH}px`;
+      caretEl.style.transform = `translate3d(${caretX}px, ${caretY}px, 0)`;
+      caretEl.style.height = `${caretH}px`;
+      // Force single layout commit before enabling smooth GPU transitions
+      void hlEl.offsetWidth;
+      hlEl.style.transition = '';
+      caretEl.style.transition = '';
+    } else {
+      hlEl.style.transform = `translate3d(${hlX}px, ${hlY}px, 0)`;
+      hlEl.style.width = `${hlW}px`;
+      hlEl.style.height = `${hlH}px`;
+      caretEl.style.transform = `translate3d(${caretX}px, ${caretY}px, 0)`;
+      caretEl.style.height = `${caretH}px`;
+    }
+
+    // Only smooth-scroll when moving to a DIFFERENT visual line (eliminates per-word micro-jitter)
+    if (hlY !== lastLineTopRef.current) {
+      lastLineTopRef.current = hlY;
+      const targetScrollTop = Math.max(0, hlY - scrollEl.clientHeight * 0.34);
+      scrollEl.scrollTo({ top: targetScrollTop, behavior: 'smooth' });
+    }
+  }, [activeWordIdx, targetWords, typedWords]);
+
+  useLayoutEffect(() => {
+    if (!isCountingDown) positionIndicators();
+  }, [isCountingDown, positionIndicators]);
+
+  useEffect(() => {
+    const scrollEl = scrollRef.current;
+    if (!scrollEl || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => {
+      lastLineTopRef.current = -1;
+      indicatorInitializedRef.current = false;
+      positionIndicators();
+    });
+    ro.observe(scrollEl);
+    return () => ro.disconnect();
+  }, [positionIndicators]);
 
   function applyValue(rawNext) {
     if (!isRacing || selfStats.isComplete) return;
@@ -102,6 +245,9 @@ export default function RaceRoom({ match, clockOffset, opponentProgress, onSendP
     const normalized = normalizeTypedInput(rawNext, maxLen);
     if (normalized === prev) return;
     setTypedText(normalized);
+    if (!isTyping) setIsTyping(true);
+    if (typingIdleTimerRef.current !== null) window.clearTimeout(typingIdleTimerRef.current);
+    typingIdleTimerRef.current = window.setTimeout(() => setIsTyping(false), 500);
     queueProgress(normalized);
     if (normalized === match.paragraph) flushProgress(normalized);
   }
@@ -119,11 +265,7 @@ export default function RaceRoom({ match, clockOffset, opponentProgress, onSendP
   return (
     <div className="hero-frame">
       <section className="hero-stage race-stage">
-        <div className="hero-media" aria-hidden="true">
-          <img src="/keyboard-hero.jpg" alt="" className="hero-media__img hero-media__img--dim" />
-          <div className="hero-media__tint hero-media__tint--arena" />
-          <div className="hero-media__vignette" />
-        </div>
+        <KeyboardBackdrop variant="arena" />
 
         <header className="hero-nav">
           <div className="hero-brand" aria-label="TypeDuel">
@@ -173,7 +315,7 @@ export default function RaceRoom({ match, clockOffset, opponentProgress, onSendP
           </div>
 
           <div
-            className={`glass-card passage-wrap ${isFocused && isRacing ? 'passage-wrap--focused' : ''}`}
+            className={`glass-card glass-card--arena passage-wrap ${isFocused && isRacing ? 'passage-wrap--focused' : ''}`}
             onClick={() => inputRef.current?.focus({ preventScroll: true })}
           >
             {isCountingDown && (
@@ -183,39 +325,26 @@ export default function RaceRoom({ match, clockOffset, opponentProgress, onSendP
               </div>
             )}
 
-            <div className="passage-scroll" aria-hidden="true">
-              {targetWords.map((word, wIdx) => {
-                const typed = wIdx < typedWords.length ? typedWords[wIdx] : null;
-                const isActive = wIdx === activeWordIdx && !isCountingDown;
-                const isPast = wIdx < activeWordIdx;
-                const isWrongWord = isPast && typed !== word;
-                const extras = typed && typed.length > word.length ? typed.slice(word.length) : '';
-
-                return (
+            <div ref={scrollRef} className="passage-scroll" aria-hidden="true">
+              {!isCountingDown && (
+                <>
+                  <span ref={wordHlRef} className="smooth-word-highlight" />
                   <span
-                    key={wIdx}
-                    ref={isActive ? activeWordRef : null}
-                    className={`word ${isActive ? 'word--active' : ''} ${isWrongWord ? 'word--wrong' : ''}`}
-                  >
-                    {word.split('').map((ch, cIdx) => {
-                      let cls = 'ch-pending';
-                      if (typed !== null && cIdx < typed.length) {
-                        cls = typed[cIdx] === ch ? 'ch-ok' : 'ch-bad';
-                      }
-                      const hasCaret = isActive && typed !== null && cIdx === typed.length;
-                      return (
-                        <span key={cIdx} className={`${cls}${hasCaret ? ' ch-caret' : ''}`}>
-                          {ch}
-                        </span>
-                      );
-                    })}
-                    {extras.length > 0 && <span className="ch-extra">{extras}</span>}
-                    {isActive && typed !== null && typed.length >= word.length && (
-                      <span className="ch-caret">{' '}</span>
-                    )}
-                  </span>
-                );
-              })}
+                    ref={caretRef}
+                    className={`smooth-caret ${!isTyping && isFocused && isRacing ? 'smooth-caret--blink' : ''} ${!isFocused || selfStats.isComplete ? 'smooth-caret--hidden' : ''}`}
+                  />
+                </>
+              )}
+              {targetWords.map((word, wIdx) => (
+                <WordItem
+                  key={wIdx}
+                  word={word}
+                  typed={wIdx < typedWords.length ? typedWords[wIdx] : null}
+                  isActive={wIdx === activeWordIdx && !isCountingDown}
+                  isPast={wIdx < activeWordIdx}
+                  registerRef={getWordRef(wIdx)}
+                />
+              ))}
             </div>
 
             <input
