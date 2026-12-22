@@ -251,6 +251,12 @@ body,
   justify-self: end;
 }
 
+.hero-nav__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
 .hero-brand {
   display: inline-flex;
   align-items: center;
@@ -1653,6 +1659,122 @@ body,
   font-weight: 700;
 }
 
+/* Solo Practice Mode (no animations) */
+.solo-body {
+  gap: 14px;
+}
+
+.solo-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 16px;
+}
+
+.solo-pill-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.solo-pill {
+  appearance: none;
+  border: 1px solid rgba(243, 246, 244, 0.18);
+  background: rgba(12, 18, 15, 0.65);
+  color: rgba(243, 246, 244, 0.84);
+  border-radius: 999px;
+  min-height: 36px;
+  padding: 0 14px;
+  font-family: inherit;
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.solo-pill:hover {
+  border-color: rgba(240, 255, 61, 0.55);
+  color: #f6f9f7;
+}
+
+.solo-pill--active {
+  background: var(--lime);
+  border-color: var(--lime);
+  color: var(--lime-ink);
+}
+
+.solo-pill--action {
+  border-color: rgba(243, 246, 244, 0.3);
+}
+
+.solo-stats-bar {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+}
+
+.solo-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 14px 18px;
+}
+
+.solo-stat__label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: rgba(243, 246, 244, 0.62);
+}
+
+.solo-stat__value {
+  font-family: 'Onest', system-ui, sans-serif;
+  font-size: 2rem;
+  font-weight: 600;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  color: #f6f9f7;
+  margin-top: 2px;
+}
+
+.solo-stat__value--lime {
+  color: var(--lime);
+}
+
+.solo-stat__value--bad {
+  color: var(--bad);
+}
+
+.solo-stat__unit {
+  font-size: 0.78rem;
+  color: rgba(243, 246, 244, 0.56);
+}
+
+.solo-no-anim {
+  transition: none !important;
+  animation: none !important;
+}
+
+.solo-summary {
+  padding: 28px 24px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.solo-summary__title {
+  margin: 0 0 6px;
+  font-family: 'Onest', system-ui, sans-serif;
+  font-size: clamp(1.8rem, 4.5vw, 2.5rem);
+  font-weight: 500;
+  color: var(--lime);
+  letter-spacing: -0.03em;
+}
+
 @media (max-width: 680px) {
   .hero-frame {
     padding: 6px;
@@ -1664,8 +1786,13 @@ body,
   }
 
   .hero-nav {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: auto 1fr;
     padding: 14px;
+    gap: 8px;
+  }
+
+  .hero-nav__actions {
+    gap: 6px;
   }
 
   .hero-brand {
@@ -1718,6 +1845,15 @@ body,
 
   .stats-grid {
     grid-template-columns: 1fr;
+  }
+
+  .solo-stats-bar {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+  }
+
+  .solo-controls {
+    justify-content: flex-start;
   }
 
   .passage-wrap {

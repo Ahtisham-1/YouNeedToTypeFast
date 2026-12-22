@@ -5,6 +5,7 @@ import InviteModal from './components/InviteModal.jsx';
 import LobbyScreen from './components/LobbyScreen.jsx';
 import RaceRoom from './components/RaceRoom.jsx';
 import ResultsScreen from './components/ResultsScreen.jsx';
+import SoloMode from './components/SoloMode.jsx';
 import { getSessionToken, setSessionToken, socket, syncClock } from './socket.js';
 
 const EMPTY_PROGRESS = { progressPct: 0, wpm: 0, wordsTyped: 0, accuracy: 100, errors: 0, finishedAt: null };
@@ -295,12 +296,20 @@ export default function App() {
           connected={connected}
           showLoader={showLoader}
           onLoaderDone={handleLoaderDone}
+          onOpenSolo={() => {
+            setNotice('');
+            setView('solo');
+          }}
           onOpenInvite={() => {
             setNotice('');
             setInviteError('');
             setInviteOpen(true);
           }}
         />
+      )}
+
+      {view === 'solo' && (
+        <SoloMode onExit={() => setView('home')} />
       )}
 
       {view === 'lobby' && lobby && (

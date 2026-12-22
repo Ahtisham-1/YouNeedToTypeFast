@@ -72,7 +72,7 @@ function useScrambleLines(lines, active) {
   return rendered;
 }
 
-export default function HomeScreen({ playerId, connected, onOpenInvite, showLoader = false, onLoaderDone }) {
+export default function HomeScreen({ playerId, connected, onOpenSolo, onOpenInvite, showLoader = false, onLoaderDone }) {
   const [copied, setCopied] = useState(false);
   const [loadPct, setLoadPct] = useState(showLoader ? 0 : 100);
   const [loaderGone, setLoaderGone] = useState(!showLoader);
@@ -176,14 +176,23 @@ export default function HomeScreen({ playerId, connected, onOpenInvite, showLoad
             <span>TypeDuel</span>
           </div>
 
-          <button
-            type="button"
-            className="hero-btn hero-btn--lime"
-            onClick={onOpenInvite}
-            disabled={!connected || !playerId}
-          >
-            <span>Play With Friends</span>
-          </button>
+          <div className="hero-nav__actions">
+            <button
+              type="button"
+              className="hero-btn hero-btn--ghost"
+              onClick={onOpenSolo}
+            >
+              <span>Solo</span>
+            </button>
+            <button
+              type="button"
+              className="hero-btn hero-btn--lime"
+              onClick={onOpenInvite}
+              disabled={!connected || !playerId}
+            >
+              <span>Play With Friends</span>
+            </button>
+          </div>
         </header>
 
         <div className="hero-center hero-center--pass-through">
