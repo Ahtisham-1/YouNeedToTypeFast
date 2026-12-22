@@ -602,6 +602,28 @@ body,
   padding: 26px;
 }
 
+.modal-close {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  border: 1px solid rgba(243, 246, 244, 0.2);
+  background: transparent;
+  color: rgba(243, 246, 244, 0.8);
+  font-size: 1.25rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.modal-close:hover {
+  background: var(--lime);
+  border-color: var(--lime);
+  color: var(--lime-ink);
+}
+
 .modal-title {
   margin: 0 0 8px;
   font-size: 1.3rem;
@@ -1664,6 +1686,107 @@ body,
   gap: 14px;
 }
 
+.solo-header-btn:hover:not(:disabled),
+.solo-header-btn--active {
+  background: var(--lime);
+  border-color: var(--lime);
+  color: var(--lime-ink);
+}
+
+.solo-history-dialog {
+  width: min(100%, 400px);
+  aspect-ratio: 1 / 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 24px;
+}
+
+.solo-history-dialog__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.solo-history-dialog__title {
+  margin: 0;
+  font-family: 'Onest', system-ui, sans-serif;
+  font-size: 1.45rem;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  color: #f6f9f7;
+}
+
+.solo-history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1;
+  justify-content: center;
+}
+
+.solo-best-item {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid rgba(243, 246, 244, 0.12);
+  background: rgba(8, 12, 10, 0.55);
+}
+
+.solo-history-row__right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.solo-history-dialog__close {
+  width: 100%;
+  justify-content: center;
+}
+
+.solo-best-item--active {
+  border-color: rgba(240, 255, 61, 0.38);
+}
+
+.solo-best-item__mode {
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: rgba(243, 246, 244, 0.62);
+}
+
+.solo-best-item__wpm {
+  font-family: 'Onest', system-ui, sans-serif;
+  font-size: 1.45rem;
+  font-weight: 600;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  color: var(--lime);
+}
+
+.solo-best-item__empty {
+  font-family: 'Onest', system-ui, sans-serif;
+  font-size: 1.45rem;
+  font-weight: 600;
+  line-height: 1.1;
+  color: rgba(243, 246, 244, 0.38);
+}
+
+.solo-best-item__time {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.76rem;
+  font-variant-numeric: tabular-nums;
+  color: rgba(243, 246, 244, 0.66);
+}
+
 .solo-controls {
   display: flex;
   flex-wrap: wrap;
@@ -1854,6 +1977,11 @@ body,
 
   .solo-controls {
     justify-content: flex-start;
+  }
+
+  .solo-history-dialog {
+    aspect-ratio: auto;
+    padding: 20px;
   }
 
   .passage-wrap {

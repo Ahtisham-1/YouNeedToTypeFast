@@ -23,6 +23,50 @@ function pickParagraph(mode, prevIndex) {
   return { index: idx, text: pool[idx] };
 }
 
+const BEST_STORAGE_KEY = 'typeduel:solo:best';
+const EMPTY_BEST = { easy: null, medium: null, hard: null };
+
+function isValidEntry(entry) {
+  return Boolean(entry && typeof entry.wpm === 'number' && typeof entry.recordedAt === 'number');
+}
+
+function loadBestByMode() {
+  try {
+    const raw = window.localStorage.getItem(BEST_STORAGE_KEY);
+    if (!raw) return { ...EMPTY_BEST };
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return { ...EMPTY_BEST };
+    // Migrate previous single-record format seamlessly
+    if (isValidEntry(parsed)) {
+      const mode = parsed.difficulty in EMPTY_BEST ? parsed.difficulty : 'medium';
+      return { ...EMPTY_BEST, [mode]: parsed };
+    }
+    return {
+      easy: isValidEntry(parsed.easy) ? parsed.easy : null,
+      medium: isValidEntry(parsed.medium) ? parsed.medium : null,
+      hard: isValidEntry(parsed.hard) ? parsed.hard : null,
+    };
+  } catch {
+    return { ...EMPTY_BEST };
+  }
+}
+
+function saveBestByMode(map) {
+  try {
+    window.localStorage.setItem(BEST_STORAGE_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore storage quota or private-mode failures
+  }
+}
+
+function formatDateTime(ts) {
+  try {
+    return new Date(ts).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+  } catch {
+    return new Date(ts).toLocaleString();
+  }
+}
+
 function formatDuration(ms) {
   return ms === 60_000 ? '1m' : `${Math.round(ms / 1000)}s`;
 }
@@ -62,6 +106,8 @@ export default function SoloMode({ onExit }) {
   const [endedAt, setEndedAt] = useState(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [isFocused, setIsFocused] = useState(false);
+  const [bestByMode, setBestByMode] = useState(loadBestByMode);
+  const [historyOpen, setHistoryOpen] = useState(false);
 
   const inputRef = useRef(null);
   const scrollRef = useRef(null);
@@ -71,6 +117,7 @@ export default function SoloMode({ onExit }) {
   const composingRef = useRef(false);
   const lastLineTopRef = useRef(-1);
   const wordRefCallbacksRef = useRef([]);
+  const savedRoundIdRef = useRef(-1);
 
   const targetWords = useMemo(() => round.text.split(' '), [round.text]);
   const maxLen = round.text.length + 32;
@@ -130,6 +177,33 @@ export default function SoloMode({ onExit }) {
     }, 100);
     return () => window.clearInterval(id);
   }, [isRunning, startedAt, durationMs]);
+
+  // Persist highest WPM per difficulty with date and time when a round finishes
+  useEffect(() => {
+    if (endedAt === null || startedAt === null) return;
+    if (savedRoundIdRef.current === round.id) return;
+    savedRoundIdRef.current = round.id;
+
+    const finalElapsed = Math.max(0, Math.min(durationMs, endedAt - startedAt));
+    const finalStats = scoreTyping(round.text, typedText, finalElapsed);
+    if (finalStats.wpm <= 0) return;
+
+    setBestByMode((prev) => {
+      const current = prev[difficulty];
+      if (current && current.wpm >= finalStats.wpm) return prev;
+      const next = {
+        ...prev,
+        [difficulty]: {
+          wpm: finalStats.wpm,
+          accuracy: finalStats.accuracy,
+          durationMs,
+          recordedAt: Date.now(),
+        },
+      };
+      saveBestByMode(next);
+      return next;
+    });
+  }, [endedAt, startedAt, durationMs, round.id, round.text, typedText, difficulty]);
 
   const typedWords = useMemo(
     () => (typedText.length === 0 ? [''] : typedText.split(' ')),
@@ -226,6 +300,22 @@ export default function SoloMode({ onExit }) {
     if (e.key === 'Enter') e.preventDefault();
   }
 
+  useEffect(() => {
+    if (!historyOpen) return;
+    const onKey = (e) => {
+      if (e.key === 'Escape') setHistoryOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [historyOpen]);
+
+  const closeHistory = useCallback(() => {
+    setHistoryOpen(false);
+    if (!isFinished) {
+      window.requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
+    }
+  }, [isFinished]);
+
   const modeLabel = DIFFICULTIES.find((d) => d.id === difficulty)?.label || 'Medium';
 
   return (
@@ -248,9 +338,18 @@ export default function SoloMode({ onExit }) {
             {isFinished ? 'Done' : `${remainingSec}s`}
           </div>
 
-          <button type="button" className="hero-btn hero-btn--ghost" onClick={onExit}>
-            Exit
-          </button>
+          <div className="hero-nav__actions">
+            <button
+              type="button"
+              className={`hero-btn hero-btn--ghost solo-header-btn ${historyOpen ? 'solo-header-btn--active' : ''}`}
+              onClick={() => setHistoryOpen(true)}
+            >
+              Highest Speed
+            </button>
+            <button type="button" className="hero-btn hero-btn--ghost solo-header-btn" onClick={onExit}>
+              Exit
+            </button>
+          </div>
         </header>
 
         <div className="arena-body solo-body">
@@ -407,6 +506,67 @@ export default function SoloMode({ onExit }) {
           <span className="hero-meta">Solo practice · no animations</span>
         </footer>
       </section>
+
+      {historyOpen && (
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="solo-history-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) closeHistory();
+          }}
+        >
+          <div className="modal-card solo-history-dialog">
+            <div className="solo-history-dialog__head">
+              <h2 id="solo-history-title" className="solo-history-dialog__title">
+                Highest Speed
+              </h2>
+              <button
+                type="button"
+                className="modal-close"
+                aria-label="Close"
+                onClick={closeHistory}
+              >
+                ×
+              </button>
+            </div>
+
+            <div className="solo-history-list">
+              {DIFFICULTIES.map((opt) => {
+                const entry = bestByMode[opt.id];
+                return (
+                  <div
+                    key={opt.id}
+                    className={`solo-best-item solo-history-row ${difficulty === opt.id ? 'solo-best-item--active' : ''}`}
+                  >
+                    <span className="solo-best-item__mode">{opt.label}</span>
+                    {entry ? (
+                      <div className="solo-history-row__right">
+                        <strong className="solo-best-item__wpm">{entry.wpm} WPM</strong>
+                        <span className="solo-best-item__time">{formatDateTime(entry.recordedAt)}</span>
+                      </div>
+                    ) : (
+                      <div className="solo-history-row__right">
+                        <strong className="solo-best-item__empty">-- WPM</strong>
+                        <span className="solo-best-item__time">No record yet</span>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            <button
+              type="button"
+              className="hero-btn hero-btn--ghost solo-header-btn solo-history-dialog__close"
+              onClick={closeHistory}
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
