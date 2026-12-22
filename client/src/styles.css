@@ -794,6 +794,10 @@ body,
   grid-template-columns: repeat(3, 1fr);
 }
 
+.lobby-grid--bot {
+  grid-template-columns: repeat(3, 1fr);
+}
+
 .lobby-grid--timers {
   grid-template-columns: repeat(3, 1fr);
 }
@@ -867,32 +871,137 @@ body,
   margin-top: 6px;
 }
 
-/* Single unified car progress tracker box */
+/* Single unified stacked racing-car tracker box */
 .race-tracker {
-  padding: 12px 24px 16px;
+  padding: 16px 20px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 12px;
 }
 
-.race-tracker__row {
+.race-tracker--victory {
+  border-color: rgba(240, 255, 61, 0.72);
+}
+
+.race-tracker--defeat {
+  border-color: rgba(91, 228, 155, 0.72);
+}
+
+.car-lane {
   display: grid;
-  grid-template-columns: 124px 1fr;
+  grid-template-columns: 168px 1fr;
   align-items: center;
-  gap: 16px;
+  gap: 14px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(243, 246, 244, 0.08);
+  background: rgba(8, 12, 10, 0.5);
 }
 
-.race-tracker__label {
-  font-size: 0.96rem;
-  font-weight: 600;
-  color: rgba(243, 246, 244, 0.85);
+.car-lane--winner {
+  border-color: rgba(240, 255, 61, 0.45);
+}
+
+.car-lane__info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.car-lane__name {
+  font-size: 0.9rem;
+  font-weight: 700;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.race-tracker__label--self {
+.car-lane__wpm {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.82rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.car-accent--self {
   color: var(--lime);
+}
+
+.car-accent--opp {
+  color: var(--ok);
+}
+
+.car-lane__track {
+  position: relative;
+  height: 36px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(243, 246, 244, 0.12);
+  overflow: hidden;
+}
+
+.car-lane__dashes {
+  position: absolute;
+  left: 8px;
+  right: 16px;
+  top: 50%;
+  height: 2px;
+  transform: translateY(-50%);
+  background: repeating-linear-gradient(
+    90deg,
+    rgba(243, 246, 244, 0.22) 0 12px,
+    transparent 12px 24px
+  );
+}
+
+.car-lane__fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  transition: width 0.22s linear;
+  opacity: 0.18;
+}
+
+.car-lane__fill.car-accent--self {
+  background: var(--lime);
+}
+
+.car-lane__fill.car-accent--opp {
+  background: var(--ok);
+}
+
+.car-lane__finish {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: 10px;
+  background-image:
+    linear-gradient(45deg, rgba(255, 255, 255, 0.72) 25%, transparent 25%),
+    linear-gradient(-45deg, rgba(255, 255, 255, 0.72) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, rgba(255, 255, 255, 0.72) 75%),
+    linear-gradient(-45deg, transparent 75%, rgba(255, 255, 255, 0.72) 75%);
+  background-size: 8px 8px;
+  background-position: 0 0, 0 4px, 4px -4px, -4px 0;
+  opacity: 0.72;
+}
+
+.car-lane__car {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 56px;
+  height: 24px;
+  transition: left 0.22s linear;
+  z-index: 2;
+}
+
+.race-car-svg {
+  width: 56px;
+  height: 24px;
+  display: block;
 }
 
 /* =========================================
@@ -985,6 +1094,24 @@ body,
 
 .duel-hp-track--right {
   transform: scaleX(-1);
+}
+
+.duel-wpm {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.8rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.duel-wpm--self {
+  color: var(--lime);
+  margin-left: 6px;
+}
+
+.duel-wpm--opp {
+  color: #ff5b66;
+  margin-right: 6px;
 }
 
 .duel-hp-ghost {
@@ -1909,13 +2036,41 @@ body,
   }
 
   .hero-nav {
-    grid-template-columns: auto 1fr;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
     padding: 14px;
     gap: 8px;
   }
 
   .hero-nav__actions {
     gap: 6px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .duel-hp-block {
+    min-width: 0;
+  }
+
+  .duel-char-tag {
+    display: none;
+  }
+
+  .duel-name {
+    font-size: 0.74rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .duel-wpm {
+    font-size: 0.72rem;
+  }
+
+  .lobby-grid--bot {
+    grid-template-columns: repeat(2, 1fr);
   }
 
   .hero-brand {
@@ -1954,16 +2109,20 @@ body,
   }
 
   .race-tracker {
-    padding: 14px 16px;
-  }
-
-  .race-tracker__row {
-    grid-template-columns: 92px 1fr;
+    padding: 12px;
     gap: 10px;
   }
 
-  .race-tracker__label {
-    font-size: 0.86rem;
+  .car-lane {
+    grid-template-columns: 1fr;
+    gap: 6px;
+    padding: 8px 10px;
+  }
+
+  .car-lane__info {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
   }
 
   .stats-grid {

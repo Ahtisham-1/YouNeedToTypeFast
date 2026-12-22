@@ -72,7 +72,7 @@ function useScrambleLines(lines, active) {
   return rendered;
 }
 
-export default function HomeScreen({ playerId, connected, onOpenSolo, onOpenInvite, showLoader = false, onLoaderDone }) {
+export default function HomeScreen({ playerId, connected, onOpenBot, onOpenSolo, onOpenInvite, showLoader = false, onLoaderDone }) {
   const [copied, setCopied] = useState(false);
   const [loadPct, setLoadPct] = useState(showLoader ? 0 : 100);
   const [loaderGone, setLoaderGone] = useState(!showLoader);
@@ -177,6 +177,13 @@ export default function HomeScreen({ playerId, connected, onOpenSolo, onOpenInvi
           </div>
 
           <div className="hero-nav__actions">
+            <button
+              type="button"
+              className="hero-btn hero-btn--ghost"
+              onClick={onOpenBot}
+            >
+              <span>Play Bot</span>
+            </button>
             <button
               type="button"
               className="hero-btn hero-btn--ghost"

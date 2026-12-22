@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import DuelArena from './DuelArena.jsx';
 import KeyboardBackdrop from './KeyboardBackdrop.jsx';
+import RaceTrack from './RaceTrack.jsx';
 
 const MODES = [
   { id: 'easy', label: 'Easy' },
@@ -51,10 +51,8 @@ export default function ResultsScreen({
   const receivedFromOpp = rematchProposal?.toId === playerId;
 
   const outcome = result.isTie ? 'draw' : youWon ? 'victory' : 'defeat';
-  const selfFinishHp = outcome === 'defeat' ? 0 : outcome === 'draw' ? 50 : Math.max(40, Math.min(100, selfStats.accuracy));
-  const oppFinishHp = outcome === 'victory' ? 0 : outcome === 'draw' ? 50 : Math.max(40, Math.min(100, oppStats.accuracy));
-  const selfFighterState = outcome === 'victory' ? 'finish_win' : outcome === 'defeat' ? 'dead' : 'idle';
-  const oppFighterState = outcome === 'defeat' ? 'finish_win' : outcome === 'victory' ? 'dead' : 'idle';
+  const banner = result.isTie ? 'Draw' : youWon ? 'You Win' : 'You Lose';
+  const bannerClass = result.isTie ? 'winner-title--tie' : youWon ? 'winner-title--win' : 'winner-title--lose';
 
   const modeName = MODE_LABELS[result.difficulty] || 'Medium';
   const durationLabel = formatDuration(result.durationMs);
@@ -89,17 +87,20 @@ export default function ResultsScreen({
         </header>
 
         <div className="arena-body arena-body--results">
-          <DuelArena
-            opponentId={opponentId}
-            selfHp={selfFinishHp}
-            oppHp={oppFinishHp}
-            selfState={selfFighterState}
-            oppState={oppFighterState}
+          <div className="winner-banner">
+            <h2 className={`winner-title ${bannerClass}`}>{banner}</h2>
+            <p className="results-sub">
+              {modeName} · {durationLabel} duel complete
+            </p>
+          </div>
+          <RaceTrack
+            opponentLabel={`Friend ${opponentId}`}
+            selfPct={selfStats.progressPct ?? 0}
+            oppPct={oppStats.progressPct ?? 0}
+            selfWpm={selfStats.wpm}
+            oppWpm={oppStats.wpm}
             outcome={outcome}
           />
-          <p className="results-sub" style={{ textAlign: 'center' }}>
-            {modeName} · {durationLabel} duel complete
-          </p>
 
           <div className="stats-grid">
             <div className={`glass-card stat-card ${youWon ? 'stat-card--winner' : ''}`}>

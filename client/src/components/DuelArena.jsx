@@ -284,8 +284,11 @@ export function computeBattleHealth(selfPct, oppPct, timeProgress) {
 
 export default function DuelArena({
   opponentId,
+  opponentLabel,
   selfHp,
   oppHp,
+  selfWpm = null,
+  oppWpm = null,
   selfState,
   oppState,
   clashPulseKey = 0,
@@ -302,6 +305,7 @@ export default function DuelArena({
         <div className="duel-hp-block">
           <span className="duel-name duel-name--self">
             You <span className="duel-char-tag">Zoro</span>
+            {selfWpm !== null && <span className="duel-wpm duel-wpm--self">{selfWpm} WPM</span>}
           </span>
           <div className="duel-hp-track">
             <div className="duel-hp-ghost" style={{ width: `${selfBarHp}%` }} />
@@ -316,7 +320,8 @@ export default function DuelArena({
 
         <div className="duel-hp-block duel-hp-block--right">
           <span className="duel-name duel-name--opp">
-            <span className="duel-char-tag duel-char-tag--opp">Shanks</span> Friend {opponentId}
+            {oppWpm !== null && <span className="duel-wpm duel-wpm--opp">{oppWpm} WPM</span>}
+            <span className="duel-char-tag duel-char-tag--opp">Shanks</span> {opponentLabel ?? `Friend ${opponentId}`}
           </span>
           <div className="duel-hp-track duel-hp-track--right">
             <div className="duel-hp-ghost" style={{ width: `${oppBarHp}%` }} />

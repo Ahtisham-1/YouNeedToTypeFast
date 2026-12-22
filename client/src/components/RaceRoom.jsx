@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { normalizeTypedInput, scoreTyping } from '../../../shared/scoring.js';
-import DuelArena, { computeBattleHealth } from './DuelArena.jsx';
 import KeyboardBackdrop from './KeyboardBackdrop.jsx';
+import RaceTrack from './RaceTrack.jsx';
 
 const THROTTLE_MS = 120;
 
@@ -55,7 +55,6 @@ export default function RaceRoom({ match, clockOffset, opponentProgress, onSendP
   });
   const [isFocused, setIsFocused] = useState(false);
   const [isTyping, setIsTyping] = useState(false);
-  const [strike, setStrike] = useState({ side: null, key: 0 });
 
   const inputRef = useRef(null);
   const scrollRef = useRef(null);
@@ -69,11 +68,8 @@ export default function RaceRoom({ match, clockOffset, opponentProgress, onSendP
   const didFinalFlushRef = useRef(false);
   const lastLineTopRef = useRef(-1);
   const typingIdleTimerRef = useRef(null);
-  const strikeTimerRef = useRef(null);
   const indicatorInitializedRef = useRef(false);
   const wordRefCallbacksRef = useRef([]);
-  const lastSelfWordsRef = useRef(0);
-  const lastOppWordsRef = useRef(0);
 
   const targetWords = useMemo(() => match.paragraph.split(' '), [match.paragraph]);
   const maxLen = match.paragraph.length + 32;
@@ -93,27 +89,6 @@ export default function RaceRoom({ match, clockOffset, opponentProgress, onSendP
     () => scoreTyping(match.paragraph, typedText, elapsedMs),
     [match.paragraph, typedText, elapsedMs],
   );
-
-  // Trigger a crisp sword slash lunge whenever either fighter completes a new word
-  useEffect(() => {
-    if (!isRacing) return;
-    if (selfStats.wordsTyped > lastSelfWordsRef.current) {
-      lastSelfWordsRef.current = selfStats.wordsTyped;
-      setStrike((s) => ({ side: 'self', key: s.key + 1 }));
-      if (strikeTimerRef.current !== null) window.clearTimeout(strikeTimerRef.current);
-      strikeTimerRef.current = window.setTimeout(() => setStrike((s) => ({ ...s, side: null })), 300);
-    }
-  }, [selfStats.wordsTyped, isRacing]);
-
-  useEffect(() => {
-    if (!isRacing) return;
-    if (opponentProgress.wordsTyped > lastOppWordsRef.current) {
-      lastOppWordsRef.current = opponentProgress.wordsTyped;
-      setStrike((s) => ({ side: 'opp', key: s.key + 1 }));
-      if (strikeTimerRef.current !== null) window.clearTimeout(strikeTimerRef.current);
-      strikeTimerRef.current = window.setTimeout(() => setStrike((s) => ({ ...s, side: null })), 300);
-    }
-  }, [opponentProgress.wordsTyped, isRacing]);
 
   const flushProgress = useCallback(
     (text) => {
@@ -174,7 +149,6 @@ export default function RaceRoom({ match, clockOffset, opponentProgress, onSendP
     return () => {
       if (pendingFlushRef.current !== null) window.clearTimeout(pendingFlushRef.current);
       if (typingIdleTimerRef.current !== null) window.clearTimeout(typingIdleTimerRef.current);
-      if (strikeTimerRef.current !== null) window.clearTimeout(strikeTimerRef.current);
     };
   }, []);
 
@@ -297,29 +271,6 @@ export default function RaceRoom({ match, clockOffset, opponentProgress, onSendP
   }
 
   const durationMs = match.durationMs || 60_000;
-  const timeProgress = isCountingDown ? 0 : Math.min(1, elapsedMs / durationMs);
-  const { selfHp, oppHp } = computeBattleHealth(
-    selfStats.progressPct,
-    opponentProgress.progressPct,
-    timeProgress,
-  );
-
-  let selfState = 'idle';
-  let oppState = 'idle';
-  if (strike.side === 'self') {
-    selfState = 'attack';
-    oppState = 'hurt';
-  } else if (strike.side === 'opp') {
-    selfState = 'hurt';
-    oppState = 'attack';
-  } else if (isRacing && selfStats.progressPct > opponentProgress.progressPct) {
-    selfState = 'stance_win';
-    oppState = 'hurt';
-  } else if (isRacing && opponentProgress.progressPct > selfStats.progressPct) {
-    selfState = 'hurt';
-    oppState = 'stance_win';
-  }
-
   const modeTag = `${MODE_LABELS[match.difficulty] || 'Medium'} · ${formatDuration(durationMs)}`;
 
   return (
@@ -348,14 +299,12 @@ export default function RaceRoom({ match, clockOffset, opponentProgress, onSendP
         </header>
 
         <div className="arena-body">
-          <DuelArena
-            opponentId={match.opponentId}
-            selfHp={selfHp}
-            oppHp={oppHp}
-            selfState={selfState}
-            oppState={oppState}
-            clashPulseKey={strike.key}
-            strikeColor={strike.side === 'opp' ? '#ff3b47' : '#F0FF3D'}
+          <RaceTrack
+            opponentLabel={`Friend ${match.opponentId}`}
+            selfPct={selfStats.progressPct}
+            oppPct={opponentProgress.progressPct}
+            selfWpm={selfStats.wpm}
+            oppWpm={opponentProgress.wpm}
           />
 
           <div
@@ -434,7 +383,7 @@ export default function RaceRoom({ match, clockOffset, opponentProgress, onSendP
 
         <footer className="hero-footer">
           <span>{selfStats.isComplete ? 'Finished — waiting for opponent' : modeTag}</span>
-          <span className="hero-meta">Stats revealed at finish</span>
+          <span className="hero-meta">Live WPM · full stats at finish</span>
         </footer>
       </section>
     </div>

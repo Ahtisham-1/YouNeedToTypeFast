@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import BotMode from './components/BotMode.jsx';
 import HomeScreen from './components/HomeScreen.jsx';
 import IncomingInviteModal from './components/IncomingInviteModal.jsx';
 import InviteModal from './components/InviteModal.jsx';
@@ -296,6 +297,10 @@ export default function App() {
           connected={connected}
           showLoader={showLoader}
           onLoaderDone={handleLoaderDone}
+          onOpenBot={() => {
+            setNotice('');
+            setView('bot');
+          }}
           onOpenSolo={() => {
             setNotice('');
             setView('solo');
@@ -306,6 +311,10 @@ export default function App() {
             setInviteOpen(true);
           }}
         />
+      )}
+
+      {view === 'bot' && (
+        <BotMode onExit={() => setView('home')} />
       )}
 
       {view === 'solo' && (
