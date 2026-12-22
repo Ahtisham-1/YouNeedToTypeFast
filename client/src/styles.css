@@ -767,10 +767,10 @@ body,
   overflow-y: auto;
   padding: 4px 10px 4px 4px;
   line-height: 1.78;
-  font-family: 'Onest', system-ui, sans-serif;
-  font-size: clamp(1.12rem, 2.2vw, 1.48rem);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace;
+  font-size: clamp(1.05rem, 2vw, 1.35rem);
   font-weight: 400;
-  letter-spacing: -0.015em;
+  letter-spacing: 0;
   user-select: none;
   scrollbar-width: thin;
   scrollbar-color: rgba(243, 246, 244, 0.22) transparent;
