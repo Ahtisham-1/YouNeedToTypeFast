@@ -68,8 +68,12 @@ io.on('connection', (socket) => {
   socket.on('invite:send', (payload) => safeHandle(socket, () => engine.inviteSend(socket.id, payload)));
   socket.on('invite:cancel', (payload) => safeHandle(socket, () => engine.inviteCancel(socket.id, payload)));
   socket.on('invite:respond', (payload) => safeHandle(socket, () => engine.inviteRespond(socket.id, payload)));
+  socket.on('lobby:update', (payload) => safeHandle(socket, () => engine.lobbyUpdate(socket.id, payload)));
+  socket.on('lobby:start', (payload) => safeHandle(socket, () => engine.lobbyStart(socket.id, payload)));
   socket.on('race:progress', (payload) => safeHandle(socket, () => engine.raceProgress(socket.id, payload)));
   socket.on('match:retry', (payload) => safeHandle(socket, () => engine.matchRetry(socket.id, payload)));
+  socket.on('rematch:cancel', (payload) => safeHandle(socket, () => engine.rematchCancel(socket.id, payload)));
+  socket.on('rematch:respond', (payload) => safeHandle(socket, () => engine.rematchRespond(socket.id, payload)));
   socket.on('match:exit', (payload) => safeHandle(socket, () => engine.matchExit(socket.id, payload)));
   socket.on('disconnect', () => safeHandle(socket, () => engine.disconnect(socket.id)));
 });

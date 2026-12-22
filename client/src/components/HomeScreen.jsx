@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import KeyboardBackdrop from './KeyboardBackdrop.jsx';
 
 const SCRAMBLE_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/+-_#';
@@ -77,12 +77,6 @@ export default function HomeScreen({ playerId, connected, onOpenInvite, showLoad
   const [loadPct, setLoadPct] = useState(showLoader ? 0 : 100);
   const [loaderGone, setLoaderGone] = useState(!showLoader);
   const [scrambleActive, setScrambleActive] = useState(!showLoader);
-  const [cursorActive, setCursorActive] = useState(false);
-
-  const stageRef = useRef(null);
-  const cursorRef = useRef(null);
-  const targetRef = useRef({ cx: -100, cy: -100 });
-  const currentRef = useRef({ cx: -100, cy: -100 });
 
   const scrambledLines = useScrambleLines(HEADLINE_LINES, scrambleActive);
 
@@ -114,7 +108,6 @@ export default function HomeScreen({ playerId, connected, onOpenInvite, showLoad
       }, 120);
     };
 
-    // Guarantee preloader never stalls even if rAF is throttled in a background tab
     const safetyTimer = window.setTimeout(finish, duration + 260);
 
     const tick = (now) => {
@@ -137,42 +130,6 @@ export default function HomeScreen({ playerId, connected, onOpenInvite, showLoad
     };
   }, [showLoader, onLoaderDone]);
 
-  // Smooth trailing cursor pill inside hero stage
-  useEffect(() => {
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
-    let rafId = 0;
-
-    const animate = () => {
-      const t = targetRef.current;
-      const c = currentRef.current;
-      c.cx += (t.cx - c.cx) * 0.16;
-      c.cy += (t.cy - c.cy) * 0.16;
-
-      if (cursorRef.current) {
-        cursorRef.current.style.transform = `translate3d(${c.cx.toFixed(1)}px, ${c.cy.toFixed(1)}px, 0) translate(-50%, -50%)`;
-      }
-      rafId = window.requestAnimationFrame(animate);
-    };
-
-    rafId = window.requestAnimationFrame(animate);
-    return () => window.cancelAnimationFrame(rafId);
-  }, []);
-
-  function handlePointerMove(e) {
-    const rect = stageRef.current?.getBoundingClientRect();
-    if (!rect) return;
-    targetRef.current.cx = e.clientX - rect.left;
-    targetRef.current.cy = e.clientY - rect.top;
-
-    const overInteractive = e.target.closest('button, a');
-    setCursorActive(!overInteractive);
-  }
-
-  function handleStageClick(e) {
-    if (e.target.closest('button, a')) return;
-    if (connected && playerId) onOpenInvite();
-  }
-
   async function handleCopy() {
     if (!playerId) return;
     await copyText(playerId);
@@ -190,14 +147,8 @@ export default function HomeScreen({ playerId, connected, onOpenInvite, showLoad
         </div>
       )}
 
-      <section
-        ref={stageRef}
-        className="hero-stage"
-        onPointerMove={handlePointerMove}
-        onPointerLeave={() => setCursorActive(false)}
-        onClick={handleStageClick}
-      >
-        <KeyboardBackdrop variant="hero" />
+      <section className="hero-stage hero-stage--interactive">
+        <KeyboardBackdrop variant="hero" interactive />
 
         <header className="hero-nav">
           <button
@@ -235,7 +186,7 @@ export default function HomeScreen({ playerId, connected, onOpenInvite, showLoad
           </button>
         </header>
 
-        <div className="hero-center">
+        <div className="hero-center hero-center--pass-through">
           <h1 className="hero-title" aria-label={HEADLINE_LINES.join(' ')}>
             {scrambledLines.map((line, i) => (
               <span key={i} className="hero-title__line">
@@ -245,21 +196,13 @@ export default function HomeScreen({ playerId, connected, onOpenInvite, showLoad
           </h1>
         </div>
 
-        <footer className="hero-footer">
+        <footer className="hero-footer hero-footer--pass-through">
           <span className={`hero-conn ${connected ? 'hero-conn--ok' : 'hero-conn--warn'}`}>
             <span className="hero-conn__dot" aria-hidden="true" />
             {connected ? 'Connected' : 'Reconnecting'}
           </span>
-          <span className="hero-meta">1 min · live 1v1</span>
+          <span className="hero-meta">15s · 30s · 1m · live 1v1</span>
         </footer>
-
-        <div
-          ref={cursorRef}
-          className={`hero-cursor ${cursorActive && connected ? 'hero-cursor--visible' : ''}`}
-          aria-hidden="true"
-        >
-          Play Duel
-        </div>
       </section>
     </div>
   );

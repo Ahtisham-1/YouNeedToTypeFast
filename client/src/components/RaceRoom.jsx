@@ -1,8 +1,16 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { normalizeTypedInput, scoreTyping } from '../../../shared/scoring.js';
+import DuelArena, { computeBattleHealth } from './DuelArena.jsx';
 import KeyboardBackdrop from './KeyboardBackdrop.jsx';
 
 const THROTTLE_MS = 120;
+
+const MODE_LABELS = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
+
+function formatDuration(ms) {
+  if (ms === 60_000) return '1m';
+  return `${Math.round(ms / 1000)}s`;
+}
 
 const WordItem = memo(function WordItem({ word, typed, isActive, isPast, registerRef }) {
   const isWrongWord = isPast && typed !== word;
@@ -34,8 +42,11 @@ export default function RaceRoom({ match, clockOffset, opponentProgress, onSendP
   const [typedText, setTypedText] = useState('');
   const [clockState, setClockState] = useState(() => {
     const now = Date.now() + clockOffset;
+    const isCountingDown = now < match.countdownEndsAt;
+    const showGo = !isCountingDown && now < match.matchStartsAt + 550;
     return {
-      isCountingDown: now < match.countdownEndsAt,
+      isCountingDown,
+      showGo,
       countdownNumber: Math.max(1, Math.ceil((match.countdownEndsAt - now) / 1000)),
       remainingSec: Math.max(0, Math.ceil((match.matchEndsAt - now) / 1000)),
       isRacing: now >= match.countdownEndsAt && now < match.matchEndsAt,
@@ -44,6 +55,7 @@ export default function RaceRoom({ match, clockOffset, opponentProgress, onSendP
   });
   const [isFocused, setIsFocused] = useState(false);
   const [isTyping, setIsTyping] = useState(false);
+  const [strike, setStrike] = useState({ side: null, key: 0 });
 
   const inputRef = useRef(null);
   const scrollRef = useRef(null);
@@ -57,8 +69,11 @@ export default function RaceRoom({ match, clockOffset, opponentProgress, onSendP
   const didFinalFlushRef = useRef(false);
   const lastLineTopRef = useRef(-1);
   const typingIdleTimerRef = useRef(null);
+  const strikeTimerRef = useRef(null);
   const indicatorInitializedRef = useRef(false);
   const wordRefCallbacksRef = useRef([]);
+  const lastSelfWordsRef = useRef(0);
+  const lastOppWordsRef = useRef(0);
 
   const targetWords = useMemo(() => match.paragraph.split(' '), [match.paragraph]);
   const maxLen = match.paragraph.length + 32;
@@ -72,12 +87,33 @@ export default function RaceRoom({ match, clockOffset, opponentProgress, onSendP
     return wordRefCallbacksRef.current[idx];
   }, []);
 
-  const { isCountingDown, countdownNumber, remainingSec, isRacing, elapsedMs } = clockState;
+  const { isCountingDown, showGo, countdownNumber, remainingSec, isRacing, elapsedMs } = clockState;
 
   const selfStats = useMemo(
     () => scoreTyping(match.paragraph, typedText, elapsedMs),
     [match.paragraph, typedText, elapsedMs],
   );
+
+  // Trigger a crisp sword slash lunge whenever either fighter completes a new word
+  useEffect(() => {
+    if (!isRacing) return;
+    if (selfStats.wordsTyped > lastSelfWordsRef.current) {
+      lastSelfWordsRef.current = selfStats.wordsTyped;
+      setStrike((s) => ({ side: 'self', key: s.key + 1 }));
+      if (strikeTimerRef.current !== null) window.clearTimeout(strikeTimerRef.current);
+      strikeTimerRef.current = window.setTimeout(() => setStrike((s) => ({ ...s, side: null })), 300);
+    }
+  }, [selfStats.wordsTyped, isRacing]);
+
+  useEffect(() => {
+    if (!isRacing) return;
+    if (opponentProgress.wordsTyped > lastOppWordsRef.current) {
+      lastOppWordsRef.current = opponentProgress.wordsTyped;
+      setStrike((s) => ({ side: 'opp', key: s.key + 1 }));
+      if (strikeTimerRef.current !== null) window.clearTimeout(strikeTimerRef.current);
+      strikeTimerRef.current = window.setTimeout(() => setStrike((s) => ({ ...s, side: null })), 300);
+    }
+  }, [opponentProgress.wordsTyped, isRacing]);
 
   const flushProgress = useCallback(
     (text) => {
@@ -109,12 +145,13 @@ export default function RaceRoom({ match, clockOffset, opponentProgress, onSendP
     [flushProgress],
   );
 
-  // Only re-render when the visible countdown/second or phase actually changes (not 10x/sec while typing)
   useEffect(() => {
     const id = window.setInterval(() => {
       const now = Date.now() + clockOffset;
+      const nextCountingDown = now < match.countdownEndsAt;
       const next = {
-        isCountingDown: now < match.countdownEndsAt,
+        isCountingDown: nextCountingDown,
+        showGo: !nextCountingDown && now < match.matchStartsAt + 550,
         countdownNumber: Math.max(1, Math.ceil((match.countdownEndsAt - now) / 1000)),
         remainingSec: Math.max(0, Math.ceil((match.matchEndsAt - now) / 1000)),
         isRacing: now >= match.countdownEndsAt && now < match.matchEndsAt,
@@ -122,6 +159,7 @@ export default function RaceRoom({ match, clockOffset, opponentProgress, onSendP
       };
       setClockState((prev) =>
         prev.isCountingDown === next.isCountingDown &&
+        prev.showGo === next.showGo &&
         prev.countdownNumber === next.countdownNumber &&
         prev.remainingSec === next.remainingSec &&
         prev.isRacing === next.isRacing
@@ -136,6 +174,7 @@ export default function RaceRoom({ match, clockOffset, opponentProgress, onSendP
     return () => {
       if (pendingFlushRef.current !== null) window.clearTimeout(pendingFlushRef.current);
       if (typingIdleTimerRef.current !== null) window.clearTimeout(typingIdleTimerRef.current);
+      if (strikeTimerRef.current !== null) window.clearTimeout(strikeTimerRef.current);
     };
   }, []);
 
@@ -170,7 +209,6 @@ export default function RaceRoom({ match, clockOffset, opponentProgress, onSendP
     const hlW = wordEl.offsetWidth;
     const hlH = wordEl.offsetHeight;
 
-    // Measure cursor directly from existing letter spans (zero DOM node insertion/removal per keystroke!)
     const activeTypedLen = (typedWords[activeWordIdx] ?? '').length;
     const targetWordLen = targetWords[activeWordIdx].length;
     const caretH = Math.round(hlH * 0.7);
@@ -181,7 +219,6 @@ export default function RaceRoom({ match, clockOffset, opponentProgress, onSendP
     if (activeTypedLen < targetWordLen && charSpans[activeTypedLen]) {
       caretX = hlX + charSpans[activeTypedLen].offsetLeft;
     } else if (charSpans.length > targetWordLen) {
-      // Extra characters span is the last child
       const extraSpan = charSpans[targetWordLen];
       const extraLen = activeTypedLen - targetWordLen;
       const extraText = extraSpan.textContent || '';
@@ -192,7 +229,6 @@ export default function RaceRoom({ match, clockOffset, opponentProgress, onSendP
       caretX = hlX + lastChar.offsetLeft + lastChar.offsetWidth;
     }
 
-    // Snap first placement with zero transition so elements don't fly in from (0,0)
     if (!indicatorInitializedRef.current) {
       indicatorInitializedRef.current = true;
       hlEl.style.transition = 'none';
@@ -202,7 +238,6 @@ export default function RaceRoom({ match, clockOffset, opponentProgress, onSendP
       hlEl.style.height = `${hlH}px`;
       caretEl.style.transform = `translate3d(${caretX}px, ${caretY}px, 0)`;
       caretEl.style.height = `${caretH}px`;
-      // Force single layout commit before enabling smooth GPU transitions
       void hlEl.offsetWidth;
       hlEl.style.transition = '';
       caretEl.style.transition = '';
@@ -214,10 +249,9 @@ export default function RaceRoom({ match, clockOffset, opponentProgress, onSendP
       caretEl.style.height = `${caretH}px`;
     }
 
-    // Only smooth-scroll when moving to a DIFFERENT visual line (eliminates per-word micro-jitter)
     if (hlY !== lastLineTopRef.current) {
       lastLineTopRef.current = hlY;
-      const targetScrollTop = Math.max(0, hlY - scrollEl.clientHeight * 0.34);
+      const targetScrollTop = Math.max(0, hlY - scrollEl.clientHeight * 0.22);
       scrollEl.scrollTo({ top: targetScrollTop, behavior: 'smooth' });
     }
   }, [activeWordIdx, targetWords, typedWords]);
@@ -262,6 +296,32 @@ export default function RaceRoom({ match, clockOffset, opponentProgress, onSendP
     if (e.key === 'Enter') e.preventDefault();
   }
 
+  const durationMs = match.durationMs || 60_000;
+  const timeProgress = isCountingDown ? 0 : Math.min(1, elapsedMs / durationMs);
+  const { selfHp, oppHp } = computeBattleHealth(
+    selfStats.progressPct,
+    opponentProgress.progressPct,
+    timeProgress,
+  );
+
+  let selfState = 'idle';
+  let oppState = 'idle';
+  if (strike.side === 'self') {
+    selfState = 'attack';
+    oppState = 'hurt';
+  } else if (strike.side === 'opp') {
+    selfState = 'hurt';
+    oppState = 'attack';
+  } else if (isRacing && selfStats.progressPct > opponentProgress.progressPct) {
+    selfState = 'stance_win';
+    oppState = 'hurt';
+  } else if (isRacing && opponentProgress.progressPct > selfStats.progressPct) {
+    selfState = 'hurt';
+    oppState = 'stance_win';
+  }
+
+  const modeTag = `${MODE_LABELS[match.difficulty] || 'Medium'} · ${formatDuration(durationMs)}`;
+
   return (
     <div className="hero-frame">
       <section className="hero-stage race-stage">
@@ -278,8 +338,8 @@ export default function RaceRoom({ match, clockOffset, opponentProgress, onSendP
             <span>TypeDuel</span>
           </div>
 
-          <div className={`arena-timer ${!isCountingDown && remainingSec <= 10 ? 'arena-timer--urgent' : ''}`}>
-            {isCountingDown ? '1:00' : `${remainingSec}s`}
+          <div className={`arena-timer ${!isCountingDown && remainingSec <= 5 ? 'arena-timer--urgent' : ''}`}>
+            {isCountingDown ? formatDuration(durationMs) : `${remainingSec}s`}
           </div>
 
           <button type="button" className="hero-btn hero-btn--ghost" onClick={onExit}>
@@ -288,31 +348,15 @@ export default function RaceRoom({ match, clockOffset, opponentProgress, onSendP
         </header>
 
         <div className="arena-body">
-          <div className="arena-progress-grid">
-            <div className="glass-card progress-row">
-              <div className="progress-meta">
-                <span className="progress-name">You</span>
-                <span className="progress-stats">
-                  {selfStats.wpm} WPM · {selfStats.wordsTyped} words · {selfStats.accuracy}%
-                </span>
-              </div>
-              <div className="progress-track">
-                <div className="progress-fill progress-fill--self" style={{ width: `${selfStats.progressPct}%` }} />
-              </div>
-            </div>
-
-            <div className="glass-card progress-row">
-              <div className="progress-meta">
-                <span className="progress-name">Friend {match.opponentId}</span>
-                <span className="progress-stats">
-                  {opponentProgress.wpm} WPM · {opponentProgress.wordsTyped} words · {opponentProgress.accuracy}%
-                </span>
-              </div>
-              <div className="progress-track">
-                <div className="progress-fill progress-fill--opp" style={{ width: `${opponentProgress.progressPct}%` }} />
-              </div>
-            </div>
-          </div>
+          <DuelArena
+            opponentId={match.opponentId}
+            selfHp={selfHp}
+            oppHp={oppHp}
+            selfState={selfState}
+            oppState={oppState}
+            clashPulseKey={strike.key}
+            strikeColor={strike.side === 'opp' ? '#ff3b47' : '#F0FF3D'}
+          />
 
           <div
             className={`glass-card glass-card--arena passage-wrap ${isFocused && isRacing ? 'passage-wrap--focused' : ''}`}
@@ -321,7 +365,13 @@ export default function RaceRoom({ match, clockOffset, opponentProgress, onSendP
             {isCountingDown && (
               <div className="countdown-overlay">
                 <div className="countdown-number">{countdownNumber}</div>
-                <div className="countdown-sub">Same paragraph on both screens — get ready</div>
+                <div className="countdown-sub">{modeTag} — get ready</div>
+              </div>
+            )}
+
+            {showGo && (
+              <div className="go-flash" aria-hidden="true">
+                GO!
               </div>
             )}
 
@@ -383,10 +433,8 @@ export default function RaceRoom({ match, clockOffset, opponentProgress, onSendP
         </div>
 
         <footer className="hero-footer">
-          <span>
-            {selfStats.isComplete ? 'Finished — waiting for opponent' : `${selfStats.progressPct}% complete`}
-          </span>
-          <span className="hero-meta">Errors: {selfStats.errors}</span>
+          <span>{selfStats.isComplete ? 'Finished — waiting for opponent' : modeTag}</span>
+          <span className="hero-meta">Stats revealed at finish</span>
         </footer>
       </section>
     </div>

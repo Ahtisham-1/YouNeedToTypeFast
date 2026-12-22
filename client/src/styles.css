@@ -136,9 +136,14 @@ body,
 .hero-media {
   position: absolute;
   inset: 0;
-  z-index: -1;
+  z-index: 0;
   overflow: hidden;
   background: #000000;
+  pointer-events: none;
+}
+
+.hero-media--interactive {
+  pointer-events: auto;
 }
 
 .hero-media__motion {
@@ -151,13 +156,53 @@ body,
   will-change: transform;
 }
 
-.hero-media__img {
+/* Aspect-ratio locked container keeps clickable key hitboxes pixel-aligned at every viewport */
+.kb-aspect {
+  position: relative;
+  width: min(100%, 1220px);
+  max-height: 100%;
+  aspect-ratio: 1855 / 848;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.kb-aspect__img {
   width: 100%;
   height: 100%;
-  max-width: 1220px;
-  max-height: 580px;
   object-fit: contain;
-  object-position: center;
+  display: block;
+  user-select: none;
+}
+
+.kb-hit-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+}
+
+.kb-key {
+  position: absolute;
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.kb-key:hover,
+.kb-key:active,
+.kb-key:focus,
+.kb-key:focus-visible {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  outline: none;
+}
+
+.hero-media__img {
   filter: contrast(1.05) brightness(0.68) saturate(1.05);
 }
 
@@ -172,6 +217,7 @@ body,
 .hero-media__tint {
   position: absolute;
   inset: 0;
+  pointer-events: none;
   background:
     radial-gradient(circle at 28% 36%, rgba(162, 173, 128, 0.28), transparent 56%),
     radial-gradient(circle at 74% 68%, rgba(0, 61, 49, 0.56), transparent 60%),
@@ -182,6 +228,7 @@ body,
 .hero-media__vignette {
   position: absolute;
   inset: 0;
+  pointer-events: none;
   box-shadow: inset 0 0 180px rgba(4, 8, 6, 0.72);
 }
 
@@ -380,42 +427,17 @@ body,
   color: rgba(243, 246, 244, 0.78);
 }
 
-/* Desktop custom cursor pill */
-.hero-cursor {
-  display: none;
+.hero-stage--interactive {
+  cursor: default;
 }
 
-@media (hover: hover) and (pointer: fine) {
-  .hero-stage {
-    cursor: pointer;
-  }
+.hero-center--pass-through,
+.hero-footer--pass-through {
+  pointer-events: none;
+}
 
-  .hero-cursor {
-    position: absolute;
-    top: 0;
-    left: 0;
-    z-index: 8;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    padding: 10px 18px;
-    border-radius: 999px;
-    background: var(--lime);
-    color: var(--lime-ink);
-    font-size: 0.86rem;
-    font-weight: 700;
-    letter-spacing: -0.01em;
-    pointer-events: none;
-    opacity: 0;
-    scale: 0.72;
-    transition: opacity 0.2s ease, scale 0.25s cubic-bezier(0.22, 1, 0.36, 1);
-    will-change: transform, opacity;
-  }
-
-  .hero-cursor--visible {
-    opacity: 1;
-    scale: 1;
-  }
+.hero-cursor {
+  display: none;
 }
 
 /* Notice bar floats cleanly on hero */
@@ -685,7 +707,7 @@ body,
   z-index: 4;
   flex: 1;
   width: 100%;
-  max-width: 1040px;
+  max-width: 1180px;
   margin: 0 auto;
   padding: 8px 24px 16px;
   display: flex;
@@ -698,34 +720,480 @@ body,
   max-width: 780px;
 }
 
-.arena-progress-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 14px;
+.arena-body--lobby {
+  max-width: 720px;
 }
 
-.progress-row {
-  padding: 16px 20px;
+/* Pre-game Lobby */
+.lobby-card {
+  padding: 32px;
+  text-align: center;
 }
 
-.progress-meta {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  font-size: 0.92rem;
+.lobby-title {
+  margin: 0 0 8px;
+  font-size: clamp(1.8rem, 4.5vw, 2.5rem);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+
+.lobby-sub {
+  margin: 0 0 26px;
+  color: rgba(243, 246, 244, 0.72);
+  font-size: 0.96rem;
+}
+
+.lobby-group {
+  text-align: left;
+  margin-bottom: 22px;
+}
+
+.lobby-label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: rgba(243, 246, 244, 0.62);
   margin-bottom: 10px;
+}
+
+.lobby-grid {
+  display: grid;
+  gap: 10px;
+}
+
+.lobby-grid--modes {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.lobby-grid--timers {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.option-pill {
+  appearance: none;
+  border: 1px solid rgba(243, 246, 244, 0.2);
+  background: rgba(243, 246, 244, 0.05);
+  color: #f3f6f4;
+  border-radius: 14px;
+  min-height: 52px;
+  padding: 12px 14px;
+  font-family: inherit;
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background-color 0.16s ease, color 0.16s ease, transform 0.1s ease;
+}
+
+.option-pill:hover {
+  border-color: rgba(240, 255, 61, 0.6);
+  background: rgba(240, 255, 61, 0.08);
+}
+
+.option-pill:active {
+  transform: scale(0.98);
+}
+
+.option-pill:focus-visible {
+  outline: 2px solid var(--lime);
+  outline-offset: 2px;
+}
+
+.option-pill--mode {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  text-align: left;
+  min-height: 76px;
+}
+
+.option-pill__name {
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.option-pill__hint {
+  font-size: 0.78rem;
+  font-weight: 400;
+  line-height: 1.3;
+  opacity: 0.76;
+}
+
+.option-pill--active {
+  background: var(--lime);
+  border-color: var(--lime);
+  color: var(--lime-ink);
+}
+
+.option-pill--active:hover {
+  background: #f6ff7a;
+  border-color: #f6ff7a;
+}
+
+.lobby-start {
+  width: 100%;
+  min-height: 54px;
+  font-size: 1.08rem;
+  justify-content: center;
+  margin-top: 6px;
+}
+
+/* Single unified car progress tracker box */
+.race-tracker {
+  padding: 12px 24px 16px;
+  display: flex;
+  flex-direction: column;
   gap: 8px;
 }
 
-.progress-name {
-  font-weight: 600;
-  color: #f6f9f7;
+.race-tracker__row {
+  display: grid;
+  grid-template-columns: 124px 1fr;
+  align-items: center;
+  gap: 16px;
 }
 
-.progress-stats {
-  color: rgba(243, 246, 244, 0.76);
-  font-size: 0.85rem;
-  font-variant-numeric: tabular-nums;
+.race-tracker__label {
+  font-size: 0.96rem;
+  font-weight: 600;
+  color: rgba(243, 246, 244, 0.85);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.race-tracker__label--self {
+  color: var(--lime);
+}
+
+/* =========================================
+   1v1 Anime Sword Duel Arena (replaces race bars)
+   ========================================= */
+
+.duel-arena {
+  padding: 14px 20px 12px;
+  overflow: hidden;
+  position: relative;
+}
+
+.duel-arena--victory {
+  border-color: rgba(240, 255, 61, 0.78);
+}
+
+.duel-arena--defeat {
+  border-color: rgba(255, 59, 71, 0.78);
+}
+
+.duel-hud {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 6px;
+}
+
+.duel-hp-block {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.duel-hp-block--right {
+  align-items: flex-end;
+}
+
+.duel-name {
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: rgba(243, 246, 244, 0.88);
+  white-space: nowrap;
+}
+
+.duel-name--self {
+  color: var(--lime);
+}
+
+.duel-name--opp {
+  color: #f87171;
+}
+
+.duel-char-tag {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  padding: 2px 7px;
+  border-radius: 999px;
+  margin-left: 6px;
+  background: rgba(34, 197, 94, 0.2);
+  color: #4ade80;
+}
+
+.duel-char-tag--opp {
+  margin-left: 0;
+  margin-right: 6px;
+  background: rgba(220, 38, 38, 0.22);
+  color: #f87171;
+}
+
+.duel-vs {
+  font-size: 0.76rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: rgba(243, 246, 244, 0.45);
+  margin-top: 14px;
+}
+
+.duel-hp-track {
+  position: relative;
+  width: 100%;
+  height: 11px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+}
+
+.duel-hp-track--right {
+  transform: scaleX(-1);
+}
+
+.duel-hp-ghost {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: rgba(255, 59, 71, 0.72);
+  border-radius: 999px;
+  transition: width 0.55s ease-out;
+}
+
+.duel-hp-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 999px;
+  transition: width 0.2s cubic-bezier(0.2, 0.9, 0.3, 1), background-color 0.25s ease;
+}
+
+.duel-hp-fill--self {
+  background: var(--lime);
+}
+
+.duel-hp-fill--opp {
+  background: var(--ok);
+}
+
+.duel-hp-fill--shanks {
+  background: #ef4444;
+}
+
+.duel-hp-fill--low {
+  background: #ff3b47;
+}
+
+.duel-stage {
+  position: relative;
+  height: 118px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 12px;
+  background: radial-gradient(circle at 50% 85%, rgba(240, 255, 61, 0.08), transparent 62%);
+}
+
+.duel-arena--defeat .duel-stage {
+  background: radial-gradient(circle at 50% 75%, rgba(255, 59, 71, 0.22), rgba(10, 4, 6, 0.7) 75%);
+}
+
+.duel-arena--victory .duel-stage {
+  background: radial-gradient(circle at 50% 75%, rgba(240, 255, 61, 0.2), transparent 72%);
+}
+
+.duel-arena--victory .duel-stage {
+  background: radial-gradient(circle at 50% 75%, rgba(240, 255, 61, 0.2), transparent 72%);
+}
+
+.duel-arena--victory .duel-stage,
+.duel-arena--defeat .duel-stage,
+.duel-arena--draw .duel-stage {
+  height: 162px;
+}
+
+.duel-floor {
+  position: absolute;
+  left: 4%;
+  right: 4%;
+  bottom: 10px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(243, 246, 244, 0.28), transparent);
+}
+
+.duel-fighter-slot {
+  position: relative;
+  width: 142px;
+  height: 108px;
+  transition: transform 0.22s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+.duel-fighter-slot--left {
+  margin-right: -10px;
+  --dir: 1;
+}
+
+.duel-fighter-slot--right {
+  margin-left: -10px;
+  --dir: -1;
+}
+
+.duel-fighter-slot--ko-right {
+  transform: translateX(30px);
+  z-index: 3;
+}
+
+.duel-fighter-slot--ko-left {
+  transform: translateX(-30px);
+  z-index: 3;
+}
+
+.fighter-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+}
+
+.fighter-svg--idle {
+  animation: duel-breathe 1.8s ease-in-out infinite;
+}
+
+.fighter-svg--stance_win {
+  transform: translateX(calc(var(--dir, 1) * 8px));
+}
+
+.fighter-svg--lunge {
+  animation: duel-lunge 0.26s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+.fighter-svg--hurt {
+  animation: duel-hurt 0.28s ease-out;
+}
+
+.duel-slash-arc {
+  transform-origin: center;
+  animation: slash-flash 0.26s ease-out forwards;
+}
+
+.duel-spark-burst {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  z-index: 4;
+  animation: spark-pop 0.28s cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
+}
+
+.duel-outcome {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 8px;
+  font-family: 'Onest', system-ui, sans-serif;
+  font-size: clamp(1.9rem, 5.5vw, 2.75rem);
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  pointer-events: none;
+  z-index: 6;
+  animation: outcome-slam 0.42s cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
+}
+
+.duel-outcome--victory {
+  color: var(--lime);
+  text-shadow: 0 4px 28px rgba(0, 0, 0, 0.9), 0 0 24px rgba(240, 255, 61, 0.45);
+}
+
+.duel-outcome--defeat {
+  color: #ff3b47;
+  text-shadow: 0 4px 28px rgba(0, 0, 0, 0.95), 0 0 24px rgba(255, 59, 71, 0.55);
+}
+
+.duel-outcome--draw {
+  color: var(--ok);
+  text-shadow: 0 4px 24px rgba(0, 0, 0, 0.9);
+}
+
+@keyframes duel-breathe {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-2px); }
+}
+
+@keyframes duel-lunge {
+  0% { transform: translateX(0); }
+  40% { transform: translateX(calc(var(--dir, 1) * 20px)); }
+  100% { transform: translateX(calc(var(--dir, 1) * 6px)); }
+}
+
+@keyframes duel-hurt {
+  0% { transform: translateX(0); filter: brightness(1); }
+  35% { transform: translateX(calc(var(--dir, 1) * -8px)); filter: brightness(1.6); }
+  100% { transform: translateX(0); filter: brightness(1); }
+}
+
+@keyframes slash-flash {
+  0% { opacity: 0; stroke-width: 1; }
+  35% { opacity: 1; stroke-width: 5.5; }
+  100% { opacity: 0; stroke-width: 1; }
+}
+
+@keyframes spark-pop {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.4) rotate(-15deg); }
+  35% { opacity: 1; transform: translate(-50%, -50%) scale(1.18) rotate(10deg); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.45) rotate(24deg); }
+}
+
+@keyframes outcome-slam {
+  0% { opacity: 0; transform: scale(1.35); }
+  65% { opacity: 1; transform: scale(0.96); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+.go-flash {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: 'Onest', system-ui, sans-serif;
+  font-size: clamp(3rem, 12vw, 5rem);
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  color: var(--lime);
+  pointer-events: none;
+  z-index: 9;
+  animation: go-pop 0.55s cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
+}
+
+@keyframes go-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.75);
+  }
+  25% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.18);
+  }
+}
+
+.progress-lane {
+  position: relative;
+  padding-top: 16px;
 }
 
 .progress-track {
@@ -733,6 +1201,128 @@ body,
   border-radius: 999px;
   background: rgba(243, 246, 244, 0.14);
   overflow: hidden;
+}
+
+.progress-car {
+  position: absolute;
+  top: 2px;
+  left: 0%;
+  transform: translateX(-50%);
+  line-height: 0;
+  pointer-events: none;
+  transition: left 0.14s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+.progress-lane--runner {
+  padding-top: 30px;
+}
+
+.progress-runner {
+  top: 1px;
+}
+
+.anime-runner {
+  display: block;
+  transform-origin: 50% 80%;
+  transition: transform 0.2s ease;
+  overflow: visible;
+}
+
+.anime-runner--idle {
+  animation: runner-breathe 1.6s ease-in-out infinite;
+}
+
+.anime-runner--run {
+  animation: runner-bob calc(var(--stride, 0.5s) * 0.5) ease-in-out infinite;
+}
+
+.runner-leg,
+.runner-arm,
+.runner-scarf {
+  transform-box: fill-box;
+}
+
+.runner-leg--front {
+  transform-origin: 20% 0%;
+}
+
+.runner-leg--back {
+  transform-origin: 80% 0%;
+}
+
+.runner-arm--front {
+  transform-origin: 10% 0%;
+}
+
+.runner-arm--back {
+  transform-origin: 90% 0%;
+}
+
+.runner-scarf {
+  transform-origin: 100% 50%;
+}
+
+.anime-runner--run .runner-leg--front {
+  animation: leg-swing-a var(--stride, 0.5s) ease-in-out infinite;
+}
+
+.anime-runner--run .runner-leg--back {
+  animation: leg-swing-b var(--stride, 0.5s) ease-in-out infinite;
+}
+
+.anime-runner--run .runner-arm--front {
+  animation: arm-swing-b var(--stride, 0.5s) ease-in-out infinite;
+}
+
+.anime-runner--run .runner-arm--back {
+  animation: arm-swing-a var(--stride, 0.5s) ease-in-out infinite;
+}
+
+.anime-runner--run .runner-scarf {
+  animation: scarf-flutter calc(var(--stride, 0.5s) * 0.7) ease-in-out infinite;
+}
+
+@keyframes runner-breathe {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-1px); }
+}
+
+@keyframes runner-bob {
+  0%, 100% { transform: translateY(0) rotate(var(--lean, 6deg)); }
+  50% { transform: translateY(-2.5px) rotate(calc(var(--lean, 6deg) + 2deg)); }
+}
+
+@keyframes leg-swing-a {
+  0%, 100% { transform: rotate(-32deg); }
+  50% { transform: rotate(34deg); }
+}
+
+@keyframes leg-swing-b {
+  0%, 100% { transform: rotate(34deg); }
+  50% { transform: rotate(-32deg); }
+}
+
+@keyframes arm-swing-a {
+  0%, 100% { transform: rotate(-28deg); }
+  50% { transform: rotate(26deg); }
+}
+
+@keyframes arm-swing-b {
+  0%, 100% { transform: rotate(26deg); }
+  50% { transform: rotate(-28deg); }
+}
+
+@keyframes scarf-flutter {
+  0%, 100% { transform: rotate(-6deg) scaleX(1); }
+  50% { transform: rotate(8deg) scaleX(1.12); }
+}
+
+.progress-car--self {
+  color: var(--lime);
+}
+
+.progress-car--opp {
+  color: var(--ok);
 }
 
 .progress-fill {
@@ -751,7 +1341,7 @@ body,
 
 .passage-wrap {
   position: relative;
-  padding: 32px 34px;
+  padding: 32px 36px;
   cursor: text;
   transition: border-color 0.2s ease, background-color 0.2s ease;
 }
@@ -763,12 +1353,12 @@ body,
 
 .passage-scroll {
   position: relative;
-  max-height: 46dvh;
+  height: calc(5 * 1.72em + 8px);
   overflow-y: auto;
   padding: 4px 10px 4px 4px;
-  line-height: 1.78;
+  line-height: 1.72;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace;
-  font-size: clamp(1.05rem, 2vw, 1.35rem);
+  font-size: clamp(1.22rem, 2.25vw, 1.68rem);
   font-weight: 400;
   letter-spacing: 0;
   user-select: none;
@@ -979,7 +1569,7 @@ body,
 
 .stat-card--winner {
   border-color: rgba(240, 255, 61, 0.72);
-  background: rgba(240, 255, 61, 0.08);
+  background: rgba(18, 24, 14, 0.94);
 }
 
 .stat-card-title {
@@ -1038,6 +1628,31 @@ body,
   justify-content: center;
 }
 
+.rematch-waiting {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.modal-card--wide {
+  max-width: 460px;
+}
+
+.rematch-badge {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 18px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  border: 1px solid rgba(240, 255, 61, 0.55);
+  background: rgba(240, 255, 61, 0.12);
+  color: var(--lime);
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
 @media (max-width: 680px) {
   .hero-frame {
     padding: 6px;
@@ -1080,17 +1695,33 @@ body,
     padding: 4px 14px 12px;
   }
 
-  .arena-progress-grid,
+  .lobby-card {
+    padding: 20px;
+  }
+
+  .lobby-grid--modes {
+    grid-template-columns: 1fr;
+  }
+
+  .race-tracker {
+    padding: 14px 16px;
+  }
+
+  .race-tracker__row {
+    grid-template-columns: 92px 1fr;
+    gap: 10px;
+  }
+
+  .race-tracker__label {
+    font-size: 0.86rem;
+  }
+
   .stats-grid {
     grid-template-columns: 1fr;
   }
 
   .passage-wrap {
     padding: 20px;
-  }
-
-  .progress-row {
-    padding: 12px 14px;
   }
 }
 
@@ -1099,7 +1730,15 @@ body,
   .hero-btn,
   .hero-cursor,
   .smooth-word-highlight,
-  .smooth-caret {
+  .smooth-caret,
+  .anime-runner,
+  .runner-leg,
+  .runner-arm,
+  .runner-scarf,
+  .fighter-svg,
+  .duel-slash-arc,
+  .duel-spark-burst,
+  .duel-outcome {
     transition: none;
     animation: none;
   }

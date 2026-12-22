@@ -1,14 +1,19 @@
 import crypto from 'node:crypto';
 import { determineWinner, scoreTyping } from '../shared/scoring.js';
-import { PARAGRAPHS } from './paragraphs.js';
+import { PARAGRAPHS_BY_MODE } from './paragraphs.js';
 
-export const COUNTDOWN_MS = 5_000;
+export const COUNTDOWN_MS = 3_000;
 export const RACE_DURATION_MS = 60_000;
 export const INVITE_TTL_MS = 30_000;
 export const RECONNECT_GRACE_MS = 10_000;
 export const FINAL_FLUSH_GRACE_MS = 250;
 export const PAIR_INVITE_COOLDOWN_MS = 5_000;
 export const MAX_PLAYERS = 2_000;
+
+export const DIFFICULTIES = ['easy', 'medium', 'hard'];
+export const DURATIONS_MS = [15_000, 30_000, 60_000];
+export const DEFAULT_DIFFICULTY = 'medium';
+export const DEFAULT_DURATION_MS = 30_000;
 
 const RATE_LIMITS = {
   invite: { max: 5, windowMs: 10_000 },
@@ -46,17 +51,16 @@ export function createEngine({
   clearTimer = (id) => clearTimeout(id),
   randomInt = (max) => crypto.randomInt(0, max),
   randomToken = () => crypto.randomUUID(),
-  paragraphs = PARAGRAPHS,
+  paragraphsByMode = PARAGRAPHS_BY_MODE,
   onAsyncCommands = () => {},
 } = {}) {
-  // O(1) indexed stores
-  const players = new Map(); // playerId -> PlayerRecord
-  const tokenToPlayerId = new Map(); // sessionToken -> playerId
-  const socketToPlayerId = new Map(); // socketId -> playerId
-  const pendingInvites = new Map(); // inviteId -> InviteRecord
-  const pairCooldowns = new Map(); // pairKey -> expiresAt
-  const rooms = new Map(); // roomId -> RoomRecord
-  const pingRates = new Map(); // socketId -> Map (for sockets before/outside player lookups)
+  const players = new Map();
+  const tokenToPlayerId = new Map();
+  const socketToPlayerId = new Map();
+  const pendingInvites = new Map();
+  const pairCooldowns = new Map();
+  const rooms = new Map();
+  const pingRates = new Map();
 
   // shortcut: 4-digit numeric IDs (9,000 slots); expand to 5 digits if active players ever exceed 5,000
   function generatePlayerId() {
@@ -67,11 +71,11 @@ export function createEngine({
     throw new Error('No free player IDs available');
   }
 
-  function pickParagraphIndex(excludeIndex) {
-    if (paragraphs.length <= 1) return 0;
-    let idx = randomInt(paragraphs.length);
+  function pickParagraphIndex(pool, excludeIndex) {
+    if (pool.length <= 1) return 0;
+    let idx = randomInt(pool.length);
     if (idx === excludeIndex) {
-      idx = (idx + 1 + randomInt(paragraphs.length - 1)) % paragraphs.length;
+      idx = (idx + 1 + randomInt(pool.length - 1)) % pool.length;
     }
     return idx;
   }
@@ -192,8 +196,22 @@ export function createEngine({
     };
   }
 
+  function emptyProgress() {
+    return {
+      typedText: '',
+      correctChars: 0,
+      totalTyped: 0,
+      errors: 0,
+      wordsTyped: 0,
+      accuracy: 100,
+      wpm: 0,
+      progressPct: 0,
+      finishedAt: null,
+    };
+  }
+
   function computePlayerEntry(room, playerId, nowMs) {
-    const entry = room.progress.get(playerId);
+    const entry = room.progress.get(playerId) || emptyProgress();
     const endClock = entry.finishedAt ?? Math.min(nowMs, room.matchEndsAt);
     const elapsedMs = Math.max(0, endClock - room.matchStartsAt);
     const scored = scoreTyping(room.paragraph, entry.typedText, elapsedMs);
@@ -215,6 +233,8 @@ export function createEngine({
     const { winnerId, isTie } = determineWinner(idA, statsA, idB, statsB);
     const result = {
       roomId: room.id,
+      difficulty: room.difficulty,
+      durationMs: room.durationMs,
       winnerId,
       isTie,
       players: {
@@ -229,29 +249,23 @@ export function createEngine({
   function startRound(room) {
     clearRoomTimers(room);
     const nowMs = now();
-    const paragraphIndex = pickParagraphIndex(room.lastParagraphIndex);
-    room.lastParagraphIndex = paragraphIndex;
-    room.paragraph = paragraphs[paragraphIndex];
+    const pool = paragraphsByMode[room.difficulty] || paragraphsByMode[DEFAULT_DIFFICULTY];
+    const lastIdx = room.lastParagraphIndexByMode.get(room.difficulty) ?? -1;
+    const paragraphIndex = pickParagraphIndex(pool, lastIdx);
+    room.lastParagraphIndexByMode.set(room.difficulty, paragraphIndex);
+
+    room.paragraph = pool[paragraphIndex];
     room.phase = 'countdown';
     room.countdownEndsAt = nowMs + COUNTDOWN_MS;
     room.matchStartsAt = room.countdownEndsAt;
-    room.matchEndsAt = room.matchStartsAt + RACE_DURATION_MS;
+    room.matchEndsAt = room.matchStartsAt + room.durationMs;
     room.retryVotes.clear();
+    room.rematchProposal = null;
     room.lastBroadcastKey.clear();
     room.lastResult = null;
 
     for (const pid of room.playerIds) {
-      room.progress.set(pid, {
-        typedText: '',
-        correctChars: 0,
-        totalTyped: 0,
-        errors: 0,
-        wordsTyped: 0,
-        accuracy: 100,
-        wpm: 0,
-        progressPct: 0,
-        finishedAt: null,
-      });
+      room.progress.set(pid, emptyProgress());
     }
 
     addRoomTimer(room, COUNTDOWN_MS, () => {
@@ -259,12 +273,12 @@ export function createEngine({
       room.phase = 'racing';
     });
 
-    addRoomTimer(room, COUNTDOWN_MS + RACE_DURATION_MS, () => {
+    addRoomTimer(room, COUNTDOWN_MS + room.durationMs, () => {
       if (rooms.get(room.id) !== room || room.phase === 'results') return;
       room.phase = 'finalizing';
     });
 
-    addRoomTimer(room, COUNTDOWN_MS + RACE_DURATION_MS + FINAL_FLUSH_GRACE_MS, () => {
+    addRoomTimer(room, COUNTDOWN_MS + room.durationMs + FINAL_FLUSH_GRACE_MS, () => {
       const cmds = finalizeRoom(room.id);
       if (cmds.length > 0) onAsyncCommands(cmds);
     });
@@ -278,6 +292,8 @@ export function createEngine({
         payload: {
           roomId: room.id,
           opponentId: idB,
+          difficulty: room.difficulty,
+          durationMs: room.durationMs,
           paragraph: room.paragraph,
           countdownEndsAt: room.countdownEndsAt,
           matchStartsAt: room.matchStartsAt,
@@ -291,6 +307,8 @@ export function createEngine({
         payload: {
           roomId: room.id,
           opponentId: idA,
+          difficulty: room.difficulty,
+          durationMs: room.durationMs,
           paragraph: room.paragraph,
           countdownEndsAt: room.countdownEndsAt,
           matchStartsAt: room.matchStartsAt,
@@ -303,6 +321,25 @@ export function createEngine({
   function buildMatchStatePayload(room, selfId) {
     const nowMs = now();
     const opponentId = room.playerIds[0] === selfId ? room.playerIds[1] : room.playerIds[0];
+
+    if (room.phase === 'lobby') {
+      return {
+        roomId: room.id,
+        phase: 'lobby',
+        opponentId,
+        difficulty: room.difficulty,
+        durationMs: room.durationMs,
+        paragraph: '',
+        countdownEndsAt: 0,
+        matchStartsAt: 0,
+        matchEndsAt: 0,
+        selfProgress: publicStats(emptyProgress()),
+        opponentProgress: publicStats(emptyProgress()),
+        result: null,
+        retryReadyIds: [],
+      };
+    }
+
     const selfEntry = room.phase === 'results'
       ? room.progress.get(selfId)
       : computePlayerEntry(room, selfId, nowMs);
@@ -314,6 +351,8 @@ export function createEngine({
       roomId: room.id,
       phase: room.phase,
       opponentId,
+      difficulty: room.difficulty,
+      durationMs: room.durationMs,
       paragraph: room.paragraph,
       countdownEndsAt: room.countdownEndsAt,
       matchStartsAt: room.matchStartsAt,
@@ -322,6 +361,7 @@ export function createEngine({
       opponentProgress: publicStats(opponentEntry),
       result: room.lastResult,
       retryReadyIds: [...room.retryVotes],
+      rematchProposal: room.rematchProposal,
     };
   }
 
@@ -535,9 +575,11 @@ export function createEngine({
       const room = {
         id: roomId,
         playerIds: [sender.id, target.id],
-        phase: 'countdown',
+        phase: 'lobby',
+        difficulty: DEFAULT_DIFFICULTY,
+        durationMs: DEFAULT_DURATION_MS,
         paragraph: '',
-        lastParagraphIndex: -1,
+        lastParagraphIndexByMode: new Map(),
         countdownEndsAt: 0,
         matchStartsAt: 0,
         matchEndsAt: 0,
@@ -545,6 +587,7 @@ export function createEngine({
         progress: new Map(),
         lastBroadcastKey: new Map(),
         retryVotes: new Set(),
+        rematchProposal: null,
         lastResult: null,
       };
       rooms.set(roomId, room);
@@ -559,8 +602,76 @@ export function createEngine({
       return [
         { type: 'join_room', socketId: sender.socketId, roomId },
         { type: 'join_room', socketId: target.socketId, roomId },
-        ...startRound(room),
+        {
+          type: 'emit_player',
+          playerId: sender.id,
+          event: 'lobby:open',
+          payload: {
+            roomId,
+            opponentId: target.id,
+            difficulty: room.difficulty,
+            durationMs: room.durationMs,
+          },
+        },
+        {
+          type: 'emit_player',
+          playerId: target.id,
+          event: 'lobby:open',
+          payload: {
+            roomId,
+            opponentId: sender.id,
+            difficulty: room.difficulty,
+            durationMs: room.durationMs,
+          },
+        },
       ];
+    },
+
+    lobbyUpdate(socketId, payload = {}) {
+      const player = getPlayerBySocket(socketId);
+      if (!player || !player.roomId || payload?.roomId !== player.roomId) return [];
+
+      const room = rooms.get(player.roomId);
+      if (!room || room.phase !== 'lobby') return [];
+
+      let changed = false;
+      if (typeof payload.difficulty === 'string' && DIFFICULTIES.includes(payload.difficulty)) {
+        if (room.difficulty !== payload.difficulty) {
+          room.difficulty = payload.difficulty;
+          changed = true;
+        }
+      }
+      if (typeof payload.durationMs === 'number' && DURATIONS_MS.includes(payload.durationMs)) {
+        if (room.durationMs !== payload.durationMs) {
+          room.durationMs = payload.durationMs;
+          changed = true;
+        }
+      }
+
+      if (!changed) return [];
+      return [
+        {
+          type: 'emit_room',
+          roomId: room.id,
+          event: 'lobby:updated',
+          payload: {
+            roomId: room.id,
+            difficulty: room.difficulty,
+            durationMs: room.durationMs,
+            updatedBy: player.id,
+          },
+        },
+      ];
+    },
+
+    lobbyStart(socketId, payload = {}) {
+      const player = getPlayerBySocket(socketId);
+      if (!player || !player.roomId || payload?.roomId !== player.roomId) return [];
+
+      const room = rooms.get(player.roomId);
+      if (!room || room.phase !== 'lobby') return [];
+
+      return startRound(room);
     },
 
     raceProgress(socketId, payload = {}) {
@@ -624,21 +735,78 @@ export function createEngine({
       if (!player || !player.roomId || payload?.roomId !== player.roomId) return [];
 
       const room = rooms.get(player.roomId);
-      if (!room || room.phase !== 'results') return [];
+      if (!room || room.phase !== 'results' || room.rematchProposal) return [];
 
-      room.retryVotes.add(player.id);
-      if (room.retryVotes.size < 2) {
-        const waitingIds = room.playerIds.filter((pid) => !room.retryVotes.has(pid));
+      const opponentId = room.playerIds[0] === player.id ? room.playerIds[1] : room.playerIds[0];
+      const difficulty = typeof payload.difficulty === 'string' && DIFFICULTIES.includes(payload.difficulty)
+        ? payload.difficulty
+        : room.difficulty;
+      const durationMs = typeof payload.durationMs === 'number' && DURATIONS_MS.includes(payload.durationMs)
+        ? payload.durationMs
+        : room.durationMs;
+
+      const proposal = { fromId: player.id, toId: opponentId, difficulty, durationMs };
+      room.rematchProposal = proposal;
+
+      return [
+        {
+          type: 'emit_player',
+          playerId: player.id,
+          event: 'rematch:sent',
+          payload: { roomId: room.id, toId: opponentId, difficulty, durationMs },
+        },
+        {
+          type: 'emit_player',
+          playerId: opponentId,
+          event: 'rematch:incoming',
+          payload: { roomId: room.id, fromId: player.id, difficulty, durationMs },
+        },
+      ];
+    },
+
+    rematchCancel(socketId, payload = {}) {
+      const player = getPlayerBySocket(socketId);
+      if (!player || !player.roomId || payload?.roomId !== player.roomId) return [];
+
+      const room = rooms.get(player.roomId);
+      if (!room || !room.rematchProposal || room.rematchProposal.fromId !== player.id) return [];
+
+      room.rematchProposal = null;
+      return [
+        {
+          type: 'emit_room',
+          roomId: room.id,
+          event: 'rematch:closed',
+          payload: { roomId: room.id, reason: 'cancelled' },
+        },
+      ];
+    },
+
+    rematchRespond(socketId, payload = {}) {
+      const player = getPlayerBySocket(socketId);
+      if (!player || !player.roomId || payload?.roomId !== player.roomId) return [];
+      if (typeof payload?.accept !== 'boolean') return [];
+
+      const room = rooms.get(player.roomId);
+      if (!room || room.phase !== 'results' || !room.rematchProposal) return [];
+      if (room.rematchProposal.toId !== player.id) return [];
+
+      const proposal = room.rematchProposal;
+      room.rematchProposal = null;
+
+      if (!payload.accept) {
         return [
           {
             type: 'emit_room',
             roomId: room.id,
-            event: 'match:retry_status',
-            payload: { waitingIds, readyIds: [...room.retryVotes] },
+            event: 'rematch:closed',
+            payload: { roomId: room.id, reason: 'declined' },
           },
         ];
       }
 
+      room.difficulty = proposal.difficulty;
+      room.durationMs = proposal.durationMs;
       return startRound(room);
     },
 
@@ -667,7 +835,6 @@ export function createEngine({
       if (!playerId) return [];
 
       const player = players.get(playerId);
-      // Stale socket guard: a newer socket already reclaimed this player
       if (!player || player.socketId !== socketId) return [];
 
       if (player.status === 'idle') {
@@ -685,7 +852,6 @@ export function createEngine({
         return cmds;
       }
 
-      // status === 'in_room': 10s grace period for mobile reconnects
       player.socketId = null;
       const roomId = player.roomId;
       player.disconnectTimer = setTimer(() => {
@@ -711,7 +877,6 @@ export function createEngine({
       return [];
     },
 
-    // Read-only lookup for adapter routing
     getSocketIdForPlayer(playerId) {
       return players.get(playerId)?.socketId ?? null;
     },
